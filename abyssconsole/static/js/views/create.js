@@ -17,7 +17,7 @@ export function mount(el, ctx) {
   const mods = picker({ kind: 'mod', multiple: true });
   const time = h('input', { type: 'text', value: '05:00', pattern: '([01]\\d|2[0-3]):[0-5]\\d', style: 'width:90px' });
   const toggle = (label, checked, hint) => { const input = h('input', { type: 'checkbox', checked }); return { input, el: h('label', { class: 'check' }, input, h('span', null, label, hint && h('span', { class: 'hint', style: 'display:block' }, hint))) }; };
-  const bluemap = toggle('BlueMap live web map', true), voice = toggle('Simple Voice Chat', true), boot = toggle('Start when the laptop boots', false);
+  const bluemap = toggle('BlueMap live web map', true, 'Downloads Minecraft textures from Mojang'), voice = toggle('Simple Voice Chat', true), chunky = toggle('Chunky (pre-generate the world)', true), boot = toggle('Start when the laptop boots', false);
   const nightly = toggle('Nightly backup and restart', true);
   const eula = toggle('I accept the Minecraft EULA', false, 'minecraft.net/eula');
 
@@ -27,7 +27,7 @@ export function mount(el, ctx) {
   const keyBox = h('label', { class: 'field' }, h('span', null, 'CurseForge API key'), cfKey, h('span', { class: 'hint' }, 'Free at console.curseforge.com. Saved on this laptop for next time.'));
   function show() {
     const mode = el.querySelector('input[name=source]:checked').value;
-    zipBox.hidden = mode !== 'zip'; java.closest('label').hidden = mode !== 'zip';
+    zipBox.hidden = mode !== 'zip';
     linkBox.hidden = mode === 'zip'; keyBox.hidden = mode !== 'curseforge' || ctx.info.cf_key;
     url.placeholder = mode === 'curseforge' ? 'https://www.curseforge.com/minecraft/modpacks/...' : 'https://modrinth.com/modpack/... or its name';
   }
@@ -39,14 +39,14 @@ export function mount(el, ctx) {
     submit.disabled = true;
     const ok = await attempt(() => post('/api/servers', { name: name.value.trim(), mode, file: zip.value(), url: url.value, version: version.value,
       cf_key: cfKey.value, java: java.value, memory: +memory.value, port: +port.value || 0, world: world.value(), mods: mods.value(),
-      bluemap: bluemap.input.checked, voice: voice.input.checked, nightly: nightly.input.checked, time: time.value, boot: boot.input.checked, eula: eula.input.checked }));
+      bluemap: bluemap.input.checked, voice: voice.input.checked, chunky: chunky.input.checked, nightly: nightly.input.checked, time: time.value, boot: boot.input.checked, eula: eula.input.checked }));
     submit.disabled = false;
     if (ok) { ctx.jobs.refresh(); ctx.go(`#/server/${name.value.trim()}`); }
   } },
   h('label', { class: 'field' }, h('span', null, 'Name'), name, h('span', { class: 'hint' }, 'Lowercase letters, digits, - and _. Used for the folder and the service.')),
   h('div', { class: 'field' }, h('span', null, 'Where does the server come from?'), radios), zipBox, linkBox, keyBox,
-  h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', null, 'Memory (GB)'), memory), h('label', { class: 'field' }, h('span', null, 'Game port'), port), h('label', { class: 'field' }, h('span', null, 'Java, if the pack does not say'), java)),
-  h('div', { class: 'stack' }, bluemap.el, voice.el, boot.el, h('div', { class: 'row' }, nightly.el, h('span', { class: 'dim' }, 'at'), time)),
+  h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', null, 'Memory (GB)'), memory), h('label', { class: 'field' }, h('span', null, 'Game port'), port), h('label', { class: 'field' }, h('span', null, 'Java (21 for Minecraft 1.20.5 and newer)'), java)),
+  h('div', { class: 'stack' }, bluemap.el, voice.el, chunky.el, boot.el, h('div', { class: 'row' }, nightly.el, h('span', { class: 'dim' }, 'at'), time)),
   h('details', null, h('summary', { style: 'cursor:pointer' }, 'Bring an existing world or extra mods'),
     h('div', { class: 'stack', style: 'margin-top:12px' }, h('div', { class: 'field' }, h('span', null, 'World (.tar.gz)'), world.el), h('div', { class: 'field' }, h('span', null, 'Extra mods (.jar)'), mods.el))),
   eula.el, h('div', null, submit));

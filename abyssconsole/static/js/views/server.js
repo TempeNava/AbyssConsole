@@ -8,11 +8,12 @@ import * as world from '../tabs/world.js';
 import * as statistics from '../tabs/statistics.js';
 import * as backups from '../tabs/backups.js';
 import * as mods from '../tabs/mods.js';
+import * as configs from '../tabs/configs.js';
 import * as options from '../tabs/options.js';
 import * as update from '../tabs/update.js';
 
 const TABS = [['overview', 'Overview', overview], ['console', 'Console', consoleTab], ['players', 'Players', players], ['statistics', 'Statistics', statistics],
-  ['world', 'World', world], ['backups', 'Backups', backups], ['mods', 'Mods', mods], ['options', 'Options', options], ['update', 'Update', update]];
+  ['world', 'World', world], ['backups', 'Backups', backups], ['mods', 'Mods', mods], ['configs', 'Config files', configs], ['options', 'Options', options], ['update', 'Update', update]];
 
 export function mount(el, ctx, name, tab) {
   const header = h('div', { class: 'head' });

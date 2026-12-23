@@ -12,6 +12,9 @@ def plan(url, name=""):
     parts = urlparse(url.strip())
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise ApiError(400, "Paste a full link that starts with http:// or https://")
+    if parts.netloc.endswith("curseforge.com") and "/minecraft/" in parts.path:
+        raise ApiError(400, "CurseForge pages cannot be downloaded this way. For a modpack, choose 'CurseForge modpack' and "
+                            "paste the link there. For one file, download it in your browser and upload it.")
     name = name or unquote(Path(parts.path).name)
     if not is_safe_filename(name) or "." not in name:
         raise ApiError(400, "Cannot tell the file name from that link. Give it a name like pack.zip.")

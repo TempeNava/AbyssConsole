@@ -37,7 +37,7 @@ export function when(epoch) {
   return new Date(epoch * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export const STATE_TEXT = { active: 'Running', activating: 'Starting', deactivating: 'Stopping', inactive: 'Stopped', failed: 'Crashed' };
+export const STATE_TEXT = { active: 'Online', activating: 'Starting', deactivating: 'Stopping', inactive: 'Stopped', failed: 'Crashed' };
 export const lamp = (state) => h('span', { class: `lamp ${state}`, title: STATE_TEXT[state] || state, role: 'img', 'aria-label': STATE_TEXT[state] || state });
 
 export function toast(message, kind = '') {

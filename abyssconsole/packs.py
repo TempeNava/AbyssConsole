@@ -61,3 +61,15 @@ def put_world(data, archive, log):
     code, out = sh("tar", "-xzf", str(archive), "-C", str(data), timeout=None)
     if code != 0:
         raise RuntimeError("Unpacking the world failed: " + out[-300:])
+
+
+# tick box -> (Modrinth project, names its jar can have)
+ADDONS = {"bluemap": ("bluemap", {"bluemap"}), "voice": ("simple-voice-chat", {"voicechat", "simple-voice-chat"}),
+          "chunky": ("chunky", {"chunky"})}
+
+
+def addon_projects(data, projects):
+    """The projects from `projects` whose mod is not in mods/ yet, so nothing gets installed twice."""
+    have = {mod_token(j.name) for j in (data / "mods").glob("*.jar")}
+    # "?" = skip the mod, do not fail the start, when it has no build for this Minecraft version
+    return [p + "?" for p, tokens in ADDONS.values() if p in projects and not tokens & have]

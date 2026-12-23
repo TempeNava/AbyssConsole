@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, discordlink, downloads, jobs, lifecycle, logs, mods, options, players, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, players, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -140,7 +140,8 @@ def create(req):
         url=str(b.get("url", "")).strip(), version=str(b.get("version", "")).strip(), cf_key=str(b.get("cf_key", "")).strip(),
         java=str(b.get("java", "17")), memory=int(b.get("memory") or 9), port=int(b.get("port") or servers.next_free_port()),
         world=_download(b["world"]) if b.get("world") else None, mods=[_download(m) for m in b.get("mods", [])],
-        bluemap=bool(b.get("bluemap", True)), voice=bool(b.get("voice", True)), nightly=bool(b.get("nightly", True)),
+        bluemap=bool(b.get("bluemap", True)), voice=bool(b.get("voice", True)),
+        chunky=bool(b.get("chunky", True)), nightly=bool(b.get("nightly", True)),
         time=str(b.get("time", "05:00")), boot=bool(b.get("boot", False)), eula=bool(b.get("eula")))
     lifecycle.validate(ns)
     jobs.start(f"Create {ns.name}", ns.name, lambda log: lifecycle.create(ns, log))
@@ -243,6 +244,20 @@ def options_get(req):
 @route("POST", "/api/servers/{name}/options")
 def options_save(req):
     options.save(req.server, req.body)
+    return {"ok": True, "restart_needed": req.server.is_running()}
+
+
+@route("GET", "/api/servers/{name}/configs")
+def configs_get(req):
+    name = req.query.get("file")
+    return {"text": configs.read(req.server, name)} if name else {"files": configs.listing(req.server)}
+
+
+@route("POST", "/api/servers/{name}/configs")
+def configs_save(req):
+    _idle(req.server)
+    configs.save(req.server, str(req.body.get("file", "")), req.body.get("text"))
+    ctl("daemon-reload")  # server.properties edits can change the Quadlet
     return {"ok": True, "restart_needed": req.server.is_running()}
 
 

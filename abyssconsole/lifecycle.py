@@ -25,6 +25,7 @@ class NewServer:
     mods: List[Path] = field(default_factory=list)
     bluemap: bool = True
     voice: bool = True
+    chunky: bool = True
     nightly: bool = True
     time: str = "05:00"
     boot: bool = False
@@ -79,7 +80,8 @@ def create(ns, log):
         if ns.mode == "zip":
             image = _fill_from_zip(ns, data, base, env, log)
         elif ns.mode == "curseforge":
-            env.update(TYPE="AUTO_CURSEFORGE", CF_PAGE_URL=ns.url)
+            env["TYPE"] = "AUTO_CURSEFORGE"
+            env["CF_PAGE_URL" if "://" in ns.url else "CF_SLUG"] = ns.url
             if ns.version:
                 env["CF_FILE_ID"] = ns.version
             config.write_secret(config.CF_ENV, f"CF_API_KEY={ns.cf_key}\n")
@@ -93,6 +95,9 @@ def create(ns, log):
             packs.add_mods(data, ns.mods, log)
         if ns.world:
             packs.put_world(data, ns.world, log)
+        _addons(ns, data, env)
+        # written here because a pack can ship eula=false, which the container never overwrites
+        (data / "eula.txt").write_text("eula=true\n")
         ports = [(ns.port, 25565, False)]
         ports += [(8100, 8100, False)] if ns.bluemap else []
         ports += [(24454, 24454, True)] if ns.voice else []
@@ -108,6 +113,26 @@ def create(ns, log):
         quadlet_file.unlink(missing_ok=True)
         ctl("daemon-reload")
         raise
+
+
+def _addons(ns, data, env):
+    """Have the container download the ticked extra mods from Modrinth."""
+    wanted = [packs.ADDONS[k][0] for k in packs.ADDONS if getattr(ns, k)]
+    if ns.mode == "zip":
+        projects = packs.addon_projects(data, wanted)
+    else:  # the pack is not here yet: drop its own copy, so there is only ours
+        projects = [p + "?" for p in wanted]
+        if ns.mode == "curseforge" and wanted:
+            env["CF_EXCLUDE_MODS"] = ",".join("chunky-pregenerator-forge" if p == "chunky" else p for p in wanted)
+        elif wanted:
+            names = {"bluemap": "bluemap", "simple-voice-chat": "voicechat", "chunky": "chunky-"}  # matched ignoring case
+            env["MODRINTH_EXCLUDE_FILES"] = ",".join(names[p] for p in wanted)
+    if projects:
+        env.update(MODRINTH_PROJECTS=",".join(projects), MODRINTH_DOWNLOAD_DEPENDENCIES="required")
+    config_file = data / "config/bluemap/core.conf"
+    if ns.bluemap and not config_file.exists():  # BlueMap renders nothing until this is accepted
+        config_file.parent.mkdir(parents=True, exist_ok=True)
+        config_file.write_text("accept-download: true\n")
 
 
 def _fill_from_zip(ns, data, base, env, log):

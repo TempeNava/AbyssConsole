@@ -5,10 +5,11 @@ A web panel and console tool for Minecraft modpack servers that run as rootless 
 
 - See all your servers, start, stop and restart them, and see who is online, TPS, memory and disk
 - Live console with command history, older logs and crash reports
-- Create servers from a **server zip**, a **CurseForge** pack or a **Modrinth** pack (with BlueMap and Voice Chat added for you)
+- Create servers from a **server zip**, a **CurseForge** pack or a **Modrinth** pack (BlueMap, Voice Chat and Chunky are added for you)
 - Backups: make, download, restore, with a disk-space check first
 - Nightly backup and restart schedule, old backups cleaned up first
 - Toggle game options, memory and Java flags; switch mods on and off
+- Edit the server's config files in the browser (the old version is kept as `.bak`)
 - Players: kick, ban, whitelist, operators
 - Chunky pre-generation and BlueMap controls
 - Update a server from a new zip, or pin a CurseForge/Modrinth version (a backup is made first)

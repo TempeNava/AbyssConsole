@@ -125,6 +125,13 @@ try:
     ok(call("/api/upload?kind=zip&name=..%2Fup.zip", raw=b"x")[0] == 400, "upload name traversal refused")
     s, _ = call("/api/servers", {"name": "fresh", "mode": "zip", "file": "pack.zip", "memory": 4, "port": 25565, "eula": True}); ok(s == 200, "create accepted")
     ok(jobs_done()["state"] == "done" and (Q / "fresh.container").exists(), "server created with a Quadlet")
+    ok((H / "fresh/data/eula.txt").read_text() == "eula=true\n" and "MODRINTH_PROJECTS=bluemap?,simple-voice-chat?,chunky?" in (Q / "fresh.container").read_text(), "EULA written and extra mods requested")
+    cfg = "/api/servers/old/configs"
+    (H / "old/data/config").mkdir(exist_ok=True); (H / "old/data/config/m.toml").write_text("a = 1\n")
+    (H / "old/data/config/out.txt").symlink_to(H / ".config/abyssconsole/config.json")
+    ok(call(cfg)[1]["files"] == ["config/m.toml", "server.properties"], "configs listed, link out of the server skipped")
+    ok(call(cfg, {"file": "config/m.toml", "text": "a = 2\n"})[0] == 200 and (H / "old/data/config/m.toml").read_text() == "a = 2\n" and (H / "old/data/config/m.toml.bak").read_text() == "a = 1\n", "config saved with a .bak")
+    ok(call(cfg + "?file=../../../etc/passwd")[0] == 404 and call(cfg, {"file": "config/out.txt", "text": "x"})[0] == 404, "config traversal refused")
     ok(call("/api/servers", {"name": "fresh2", "mode": "zip", "file": "pack.zip", "eula": False})[0] == 400, "EULA is required")
     ok(call("/api/servers", {"name": "../x", "mode": "zip", "file": "pack.zip", "eula": True})[0] == 400, "bad name refused")
     ok(call("/api/servers", {"name": "cf", "mode": "curseforge", "url": "https://curseforge.com/x", "eula": True})[0] == 400, "CurseForge needs a key")

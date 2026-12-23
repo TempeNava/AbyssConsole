@@ -43,6 +43,15 @@ class Server:
         out = ctl("is-active", self.name, timeout=10)[1]
         return (out.splitlines() or ["unknown"])[0]
 
+    def shown_state(self):
+        """state(), but "activating" until the container's health check says the game answers."""
+        state = self.state()
+        if state == "active":
+            health = sh("podman", "inspect", "--format", "{{.State.Health.Status}}", self.cname, timeout=10)[1]
+            if health in ("starting", "unhealthy"):
+                return "activating"
+        return state
+
     def is_running(self):
         return self.state() in ("active", "activating")
 
@@ -79,7 +88,7 @@ class Server:
         return f"{ip}:{self.game}" if ip and self.game else ""
 
     def brief(self):
-        return {"name": self.name, "state": self.state(), "game": self.game, "memory": self.env.get("MEMORY", ""),
+        return {"name": self.name, "state": self.shown_state(), "game": self.game, "memory": self.env.get("MEMORY", ""),
                 "kind": self.kind, "managed": self.managed, "address": self.address()}
 
 
