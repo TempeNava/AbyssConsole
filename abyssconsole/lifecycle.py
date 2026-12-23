@@ -1,0 +1,145 @@
+"""Creating and deleting servers."""
+import re
+import shutil
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import List, Optional
+
+from . import config, packs, quadlet, schedule, servers
+from .util import NAME_RE, TIME_RE, ApiError, ctl, tailscale_ip
+
+
+@dataclass
+class NewServer:
+    name: str
+    mode: str  # "zip", "curseforge" or "modrinth"
+    zip: Optional[Path] = None
+    url: str = ""  # pack link or short name (curseforge/modrinth)
+    version: str = ""  # CurseForge file id or Modrinth version, empty = newest
+    cf_key: str = ""
+    java: str = "17"  # only used when the Java version cannot be read from the pack
+    memory: int = 9
+    port: int = 25565
+    world: Optional[Path] = None
+    mods: List[Path] = field(default_factory=list)
+    bluemap: bool = True
+    voice: bool = True
+    nightly: bool = True
+    time: str = "05:00"
+    boot: bool = False
+    eula: bool = False
+
+
+def validate(ns):
+    """Check everything that can be checked before any work starts."""
+    if not NAME_RE.match(ns.name):
+        raise ApiError(400, "Name: lowercase letters, digits, - or _ (up to 40 characters).")
+    if any(s.name == ns.name for s in servers.all_servers()) or (config.HOME / ns.name).exists() \
+            or (config.QUADLETS / f"{ns.name}.container").exists():
+        raise ApiError(409, "That name is already used.")
+    if not ns.eula:
+        raise ApiError(400, "You must accept the Minecraft EULA (https://www.minecraft.net/eula).")
+    if ns.mode not in ("zip", "curseforge", "modrinth"):
+        raise ApiError(400, "Pick where the server comes from.")
+    if not 1 <= ns.memory <= 64 or not 1024 <= ns.port <= 65535:
+        raise ApiError(400, "Memory must be 1 to 64 GB and the port 1024 to 65535.")
+    if not TIME_RE.match(ns.time):
+        raise ApiError(400, "Restart time must be HH:MM.")
+    if ns.mode == "zip":
+        if not ns.zip or not ns.zip.is_file():
+            raise ApiError(400, "Pick the server zip.")
+    else:
+        if not re.fullmatch(r"[\w./:-]{2,200}", ns.url):
+            raise ApiError(400, "Paste the pack link or its short name.")
+        if ns.version and not re.fullmatch(r"[\w.-]{1,60}", ns.version):
+            raise ApiError(400, "The version or file id has odd characters.")
+    if ns.mode == "curseforge":
+        ns.cf_key = ns.cf_key or config.load().get("cf_key", "")
+        if not re.fullmatch(r"[A-Za-z0-9$./_-]{10,200}", ns.cf_key):
+            raise ApiError(400, "CurseForge needs an API key. Get a free one at console.curseforge.com.")
+    if ns.world:
+        if not ns.world.is_file() or not ns.world.name.lower().endswith((".tar.gz", ".tgz")):
+            raise ApiError(400, "The world must be a .tar.gz file.")
+    for jar in ns.mods:
+        if not jar.is_file():
+            raise ApiError(400, f"Mod file not found: {jar.name}")
+
+
+def create(ns, log):
+    """Build the server folder and Quadlet, then start it. Undoes everything if a step fails."""
+    base = config.HOME / ns.name
+    data, quadlet_file = base / "data", config.QUADLETS / f"{ns.name}.container"
+    try:
+        data.mkdir(parents=True)
+        (base / "backups").mkdir()
+        env = {"EULA": "TRUE", "UID": "0", "GID": "0", "MEMORY": f"{ns.memory}G", "MAX_TICK_TIME": "600000",
+               "LEVEL": "world", "ALLOW_FLIGHT": "TRUE", "STOP_SERVER_ANNOUNCE_DELAY": "30", "STOP_DURATION": "120"}
+        image, env_file = "java" + ns.java, None
+        if ns.mode == "zip":
+            image = _fill_from_zip(ns, data, base, env, log)
+        elif ns.mode == "curseforge":
+            env.update(TYPE="AUTO_CURSEFORGE", CF_PAGE_URL=ns.url)
+            if ns.version:
+                env["CF_FILE_ID"] = ns.version
+            config.write_secret(config.CF_ENV, f"CF_API_KEY={ns.cf_key}\n")
+            config.save(cf_key=ns.cf_key)
+            env_file = config.CF_ENV
+        else:
+            env.update(TYPE="MODRINTH", MODRINTH_MODPACK=ns.url)
+            if ns.version:
+                env["MODRINTH_VERSION"] = ns.version
+        if ns.mods:
+            packs.add_mods(data, ns.mods, log)
+        if ns.world:
+            packs.put_world(data, ns.world, log)
+        ports = [(ns.port, 25565, False)]
+        ports += [(8100, 8100, False)] if ns.bluemap else []
+        ports += [(24454, 24454, True)] if ns.voice else []
+        quadlet_file.parent.mkdir(parents=True, exist_ok=True)
+        quadlet_file.write_text(quadlet.render(ns.name, image, env, ports, ns.boot, env_file))
+        ctl("daemon-reload")
+        schedule.write(servers.get(ns.name), ns.nightly, ns.time, 2)
+        ctl("start", "--no-block", ns.name)
+        slow = " It downloads the pack on first start, so this takes a while." if ns.mode != "zip" else ""
+        log(f"Created and starting.{slow} Address: {tailscale_ip() or '<your tailscale address>'}:{ns.port}")
+    except BaseException:
+        shutil.rmtree(base, ignore_errors=True)
+        quadlet_file.unlink(missing_ok=True)
+        ctl("daemon-reload")
+        raise
+
+
+def _fill_from_zip(ns, data, base, env, log):
+    log("Unpacking the server pack...")
+    scratch = base / "unpack"
+    packs.unpack_zip(ns.zip, scratch)
+    shutil.copytree(packs.pack_root(scratch), data, dirs_exist_ok=True)
+    shutil.rmtree(scratch)
+    (data / "user_jvm_args.txt").unlink(missing_ok=True)  # memory comes from the Quadlet instead
+    found = packs.detect_forge(data)
+    if not found:
+        raise ValueError("No Forge libraries found in that zip. Zips work for Forge packs; "
+                         "for other loaders use the CurseForge or Modrinth option.")
+    env.update(TYPE="FORGE", VERSION=found[0], FORGE_VERSION=found[1])
+    log(f"Found Minecraft {found[0]} with Forge {found[1]}.")
+    return packs.java_image(found[0])
+
+
+def delete(server, log, permanent):
+    """Remove a server. By default the folder moves to ~/abyssconsole-trash instead of being erased."""
+    if server.base.parent != config.HOME or server.base == config.HOME:
+        raise RuntimeError("Only servers stored directly in your home folder can be deleted here.")
+    server.stop_and_wait(log)
+    schedule.remove(server)
+    server.file.unlink(missing_ok=True)
+    ctl("daemon-reload")
+    if permanent:
+        log("Deleting the server folder...")
+        shutil.rmtree(server.base)
+        log("Deleted.")
+    else:
+        config.TRASH.mkdir(exist_ok=True)
+        target = config.TRASH / f"{server.name}-{time.strftime('%F-%H%M%S')}"
+        server.base.rename(target)
+        log(f"Removed. The files are in {target}. Delete that folder when you no longer need them.")

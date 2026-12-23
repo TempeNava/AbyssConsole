@@ -1,0 +1,57 @@
+// One server: the header with power buttons, the tab bar and the active tab.
+import { get, post } from '../api.js';
+import { h, clear, lamp, STATE_TEXT, attempt, confirmBox, toast } from '../ui.js';
+import * as overview from '../tabs/overview.js';
+import * as consoleTab from '../tabs/console.js';
+import * as players from '../tabs/players.js';
+import * as world from '../tabs/world.js';
+import * as statistics from '../tabs/statistics.js';
+import * as backups from '../tabs/backups.js';
+import * as mods from '../tabs/mods.js';
+import * as options from '../tabs/options.js';
+import * as update from '../tabs/update.js';
+
+const TABS = [['overview', 'Overview', overview], ['console', 'Console', consoleTab], ['players', 'Players', players], ['statistics', 'Statistics', statistics],
+  ['world', 'World', world], ['backups', 'Backups', backups], ['mods', 'Mods', mods], ['options', 'Options', options], ['update', 'Update', update]];
+
+export function mount(el, ctx, name, tab) {
+  const header = h('div', { class: 'head' });
+  const content = h('div');
+  el.append(header, h('nav', { class: 'tabs', 'aria-label': 'Server sections' }, TABS.map(([id, label]) =>
+    h('a', { href: `#/server/${name}/${id}`, 'aria-current': id === tab ? 'page' : null }, label))), content);
+
+  const current = TABS.find(([id]) => id === tab) || TABS[0];
+  let data = null, tabApi = null, timer, alive = true;
+
+  async function power(action) {
+    if (action === 'stop' && !await confirmBox(`Stop ${name}?`, 'The world is saved first. Players are disconnected.', 'Stop server', true)) return;
+    try { await post(`/api/servers/${name}/${action}`); }
+    catch (e) {
+      const clash = e.data?.conflicts;
+      if (!clash) return toast(e.message, 'error');
+      if (!await confirmBox('Another server is running', `${clash.join(', ')} uses the same ports, so only one can run. Stop it and start ${name}?`, 'Stop it and start')) return;
+      await attempt(() => post(`/api/servers/${name}/${action}`, { stop_others: true }));
+    }
+    ctx.jobs.refresh(); setTimeout(() => { refresh(); ctx.refreshServers(); }, 800);
+  }
+
+  function drawHeader() {
+    const state = data.state, up = state === 'active' || state === 'activating';
+    clear(header).append(h('h1', null, lamp(state), name, h('span', { class: 'dim', style: 'font-size:1rem;font-weight:400' }, STATE_TEXT[state] || state)),
+      up ? [h('button', { class: 'btn', onclick: () => power('restart') }, 'Restart'), h('button', { class: 'btn danger', onclick: () => power('stop') }, 'Stop')]
+        : h('button', { class: 'btn primary', onclick: () => power('start') }, state === 'failed' ? 'Start again' : 'Start'));
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    try { data = await get(`/api/servers/${name}`); }
+    catch (e) { if (alive) { clear(el).append(h('div', { class: 'empty' }, e.status === 404 ? 'This server does not exist (any more).' : e.message), h('a', { href: '#/' }, 'Back to all servers')); } return; }
+    if (!alive) return;
+    drawHeader();
+    if (!tabApi) tabApi = current[2].mount(content, data, ctx) || {};
+    else tabApi.update?.(data);
+    timer = setTimeout(refresh, 5000);
+  }
+  refresh();
+  return () => { alive = false; clearTimeout(timer); tabApi?.dispose?.(); };
+}

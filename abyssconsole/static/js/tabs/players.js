@@ -1,0 +1,40 @@
+import { get, post } from '../api.js';
+import { h, clear, attempt, promptBox, confirmBox } from '../ui.js';
+
+export function mount(el, data) {
+  const name = data.name, root = h('div'); el.append(root);
+  let timer, alive = true;
+  const act = (action, player, reason, success) => attempt(async () => { await post(`/api/servers/${name}/players`, { action, name: player, reason }); await load(); }, success);
+
+  function adder(placeholder, action, label) {
+    const input = h('input', { type: 'text', placeholder, maxLength: 16, style: 'max-width:200px', 'aria-label': placeholder, autocomplete: 'off' });
+    const add = () => { if (input.value.trim()) act(action, input.value.trim(), '', null).then(() => { input.value = ''; }); };
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && add());
+    return h('div', { class: 'row', style: 'margin-top:10px' }, input, h('button', { class: 'btn', onclick: add }, label));
+  }
+  const chips = (names, removeAction) => h('div', { class: 'chips' }, names.length ? names.map((n) => h('span', { class: 'chip' }, n,
+    h('button', { 'aria-label': `Remove ${n}`, title: 'Remove', onclick: () => act(removeAction, n, '', `${n} removed`) }, '×'))) : h('span', { class: 'dim' }, 'Nobody'));
+
+  async function load() {
+    clearTimeout(timer);
+    let d;
+    try { d = await get(`/api/servers/${name}/players`); } catch { return; }
+    if (!alive) return;
+    const typing = root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    if (!typing) clear(root).append(
+      h('div', { class: 'section' }, h('h2', null, 'Online now'),
+        !d.running ? h('p', { class: 'dim' }, 'Start the server to see who is online.') :
+          d.online?.names.length ? h('table', null, h('tbody', null, d.online.names.map((n) => h('tr', null, h('td', null, n),
+            h('td', { class: 'num' }, h('div', { class: 'row end' },
+              h('button', { class: 'btn small', onclick: async () => { const r = await promptBox(`Kick ${n}`, 'Reason (optional)', '', 'Kick'); if (r !== null) act('kick', n, r, `${n} kicked`); } }, 'Kick'),
+              h('button', { class: 'btn small danger', onclick: async () => { if (await confirmBox(`Ban ${n}?`, 'They cannot join until you unban them below.', 'Ban', true)) act('ban', n, '', `${n} banned`); } }, 'Ban')))))))
+            : h('p', { class: 'dim' }, 'Nobody is online.')),
+      h('div', { class: 'section' }, h('h2', null, 'Whitelist'), chips(d.whitelist, 'whitelist_remove'), adder('Player name', 'whitelist_add', 'Add to whitelist'),
+        !d.running && h('p', { class: 'hint', style: 'margin-top:8px' }, 'Changes need the server to be running.')),
+      h('div', { class: 'section' }, h('h2', null, 'Operators'), chips(d.ops, 'deop'), adder('Player name', 'op', 'Make operator')),
+      h('div', { class: 'section' }, h('h2', null, 'Banned'), chips(d.banned, 'pardon')));
+    timer = setTimeout(load, 6000);
+  }
+  load();
+  return { dispose: () => { alive = false; clearTimeout(timer); } };
+}

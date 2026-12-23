@@ -1,0 +1,194 @@
+"""End-to-end test with a fake systemctl/podman. Run: python3 tests/run_test.py"""
+import http.cookiejar, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+T = Path(tempfile.mkdtemp()); H = T / "home"; B = T / "bin"
+for d in (H / "state", H / "Downloads", H / ".config/containers/systemd", B): d.mkdir(parents=True)
+(B / "systemctl").write_text('''#!/bin/bash
+shift
+while [[ "$1" == --* ]]; do shift; done
+cmd=$1; shift
+while [[ "$1" == --* || "$1" == -p ]]; do shift; done
+S="$HOME/state"
+case $cmd in
+ is-active) s=$(cat "$S/$1" 2>/dev/null || echo inactive); echo $s; [ "$s" = active ];;
+ is-enabled) [ -f "$S/$1.en" ];;
+ enable) touch "$S/$1.en";; disable) rm -f "$S/$1.en";;
+ start|restart) echo active > "$S/$1";; stop) echo inactive > "$S/$1";;
+ show) echo 1000000;;
+esac
+exit 0
+''')
+(B / "podman").write_text('''#!/bin/bash
+case "$*" in
+ *"rcon-cli list") echo "There are 2 of a max of 20 players online: Alice, Bob";;
+ *"forge tps") echo "Overall: Mean tick time: 12.5 ms. Mean TPS: 20.0";;
+ *"stats"*) echo "5.0%|2.1GiB / 9GiB";;
+ *rcon-cli*) echo "ran: ${@: -1}";;
+esac
+exit 0
+''')
+(B / "tailscale").write_text("#!/bin/bash\necho 100.1.2.3\n")
+(B / "loginctl").write_text("#!/bin/bash\nexit 0\n")
+for f in B.iterdir(): f.chmod(0o755)
+env = {**os.environ, "HOME": str(H), "PATH": f"{B}:{os.environ['PATH']}", "PYTHONPATH": str(ROOT)}
+
+Q = H / ".config/containers/systemd"
+(H / "old/data/world").mkdir(parents=True); (H / "old/data/world/level.dat").write_text("L")
+(H / "old/data/mods").mkdir(); (H / "old/data/mods/a-1.jar").write_text("j"); (H / "old/data/mods/b-1.jar").write_text("j")
+(H / "old/data/logs").mkdir(); (H / "old/data/logs/latest.log").write_text("[10:00:00] [Server thread/INFO]: hi\n[10:00:01] [Server thread/ERROR]: boom\n")
+(H / "old/data/whitelist.json").write_text('[{"uuid":"1","name":"Alice"}]')
+(H / "old/data/server.properties").write_text("online-mode=true\nmotd=Hello\nview-distance=10\ndifficulty=normal\n")
+(Q / "old.container").write_text('[Container]\nContainerName=old\nImage=docker.io/itzg/minecraft-server:java17\nPublishPort=25565:25565\nVolume=%h/old/data:/data:Z\nEnvironment="TYPE=FORGE"\nEnvironment=MEMORY=9G\n\n[Service]\nRestart=always\n')
+D = H / "Downloads"
+with zipfile.ZipFile(D / "pack.zip", "w") as z:
+    z.writestr("pack/mods/x-1.jar", "j"); z.writestr("pack/libraries/net/minecraftforge/forge/1.20.1-47.4.20/unix_args.txt", "x")
+
+import threading, http.server
+HITS = []
+class FakeDiscord(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        HITS.append((self.path, self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()))
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b'{"id":"7"}')
+    def log_message(self, *a): pass
+threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 18998), FakeDiscord).serve_forever, daemon=True).start()
+BOT_SRC = os.environ.get("ABYSSCONSOLE_BOT_URL", "")
+if BOT_SRC: env["ABYSSCONSOLE_BOT_URL"] = BOT_SRC
+# world statistics for the server called "old"
+(H / "old/data/world/stats").mkdir(parents=True); (H / "old/data/world/advancements").mkdir()
+(H / "old/data/usercache.json").write_text(json.dumps([{"name": "Alice", "uuid": "u-1"}, {"name": "Bob", "uuid": "u-2"}]))
+for u, play, deaths in (("u-1", 72000 * 5, 4), ("u-2", 72000, 9)):
+    (H / f"old/data/world/stats/{u}.json").write_text(json.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": play, "minecraft:deaths": deaths, "minecraft:mob_kills": 10, "minecraft:walk_one_cm": 200000}, "minecraft:mined": {"minecraft:stone": 100}}}))
+(H / "old/data/world/advancements/u-1.json").write_text(json.dumps({"DataVersion": 1, "minecraft:story/root": {"done": True}, "minecraft:recipes/x": {"done": True}, "minecraft:story/a": {"done": False}}))
+
+def run(*a, **kw): return subprocess.run([sys.executable, "-m", "abyssconsole", *a], env={**env, **kw.pop("env", {})}, capture_output=True, text=True, cwd=ROOT, **kw)
+subprocess.run([sys.executable, "-c", "from abyssconsole import config; config.set_password('correct horse')"], env=env, check=True)
+srv = subprocess.Popen([sys.executable, "-m", "abyssconsole", "serve", "--host", "127.0.0.1", "--port", "18765"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=ROOT)
+time.sleep(1.5)
+U = "http://127.0.0.1:18765"
+op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def call(path, body=None, method=None, headers=None, opener=None, raw=None):
+    h = {"X-Panel": "1", "Content-Type": "application/json", **(headers or {})}
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(U + path, data=data, headers=h, method=method or ("POST" if data is not None else "GET"))
+    try:
+        with (opener or op).open(req) as r: return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+def jobs_done():
+    for _ in range(100):
+        _, js = call("/api/jobs")
+        if js and all(j["state"] != "running" for j in js): return js[-1]
+        time.sleep(0.2)
+    raise SystemExit("job stuck")
+bad = []
+def ok(c, msg):
+    print(("PASS " if c else "FAIL ") + msg)
+    if not c: bad.append(msg)
+
+try:
+    anon = urllib.request.build_opener()
+    ok(call("/api/servers", opener=anon)[0] == 401, "no login gives 401")
+    ok(call("/api/login", {"password": "nope"})[0] == 401, "wrong password gives 401")
+    ok(call("/api/login", {"password": "correct horse"})[0] == 200, "login works")
+    ok(call("/api/servers/old/stop", raw=b"{}", headers={"X-Panel": ""})[0] == 403, "POST without X-Panel gives 403")
+    ok(call("/api/session")[1]["auth"] is True, "session is logged in")
+    s, lst = call("/api/servers"); ok(s == 200 and lst[0]["name"] == "old" and lst[0]["address"] == "100.1.2.3:25565", "server listed with join address")
+    call("/api/servers/old/start", {}); s, o = call("/api/servers/old")
+    ok(o["state"] == "active" and o["online"]["names"] == ["Alice", "Bob"] and o["tps"] == 20.0 and o["usage"]["memory"] == "2.1GiB", "overview: state, players, tps, memory")
+    ok(call("/api/servers/old/cmd", {"command": "say hi\nop x"})[0] == 400, "command with newline refused")
+    ok("ran: say hi" in call("/api/servers/old/cmd", {"command": "/say hi"})[1]["output"], "command runs")
+    ok("boom" in call("/api/servers/old/logs")[1]["text"], "log read")
+    ok(call("/api/servers/old/logs?key=old:../../etc/passwd")[0] == 404, "log path traversal refused")
+    p = call("/api/servers/old/players")[1]; ok(p["whitelist"] == ["Alice"] and p["online"]["count"] == 2, "players overview")
+    ok(call("/api/servers/old/players", {"action": "kick", "name": "x; stop"})[0] == 400, "bad player name refused")
+    ok(call("/api/servers/old/players", {"action": "ban", "name": "Bob", "reason": "grief"})[0] == 200, "ban works")
+    ok(len(call("/api/servers/old/mods")[1]) == 2, "mods listed")
+    call("/api/servers/old/mods", {"action": "toggle", "file": "a-1.jar"}); ok((H / "old/data/mods/a-1.jar.disabled").exists(), "mod switched off")
+    ok(call("/api/servers/old/mods", {"action": "delete", "file": "../x.jar"})[0] == 404, "mod traversal refused")
+    ok(call("/api/servers/old/world/chunky", {"action": "start", "world": "minecraft:overworld", "x": 1824, "z": -825, "radius": 6000})[0] == 200, "chunky start")
+    ok(call("/api/servers/old/world/chunky", {"action": "start", "world": "x; stop", "x": 0, "z": 0, "radius": 100})[0] == 400, "chunky bad world refused")
+    call("/api/servers/old/backup", {}); ok(jobs_done()["state"] == "done", "backup job done")
+    b = call("/api/servers/old/backups")[1]["items"]; ok(len(b) == 1 and b[0]["name"].startswith("manual-"), "backup listed")
+    ok(call("/api/servers/old/restore", {"file": "../../etc/passwd"})[0] == 404, "restore traversal refused")
+    (H / "old/data/world/level.dat").write_text("CHANGED")
+    call("/api/servers/old/restore", {"file": b[0]["name"]}); ok(jobs_done()["state"] == "done" and (H / "old/data/world/level.dat").read_text() == "L", "restore brings the world back")
+    with op.open(urllib.request.Request(U + f"/api/servers/old/backup-file?file={b[0]['name']}")) as r: ok(len(r.read()) > 20, "backup download")
+    call("/api/servers/old/rmbackup", {"file": b[0]["name"]}); ok(call("/api/servers/old/backups")[1]["items"] == [], "backup deleted")
+    ok(call("/api/servers/old/options", {"props": {"motd": "New", "difficulty": "hard"}, "memory": 6, "nightly": {"enabled": True, "time": "04:30", "days": 3}})[0] == 200, "options save")
+    ob = call("/api/servers/old/options")[1]
+    ok(ob["props"]["motd"] == "New" and ob["memory"] == 6 and ob["nightly"] == {"enabled": True, "time": "04:30", "days": 3}, "options read back, nightly schedule parsed")
+    ok(call("/api/servers/old/options", {"props": {"difficulty": "evil"}})[0] == 400, "bad choice refused")
+    s, up = call("/api/upload?kind=zip&name=up.zip", raw=b"PK-test", headers={"Content-Type": "application/octet-stream"}); ok(s == 200 and (D / "up.zip").exists(), "upload")
+    ok(call("/api/upload?kind=zip&name=evil.sh", raw=b"x")[0] == 400, "upload of wrong type refused")
+    ok(call("/api/upload?kind=zip&name=..%2Fup.zip", raw=b"x")[0] == 400, "upload name traversal refused")
+    s, _ = call("/api/servers", {"name": "fresh", "mode": "zip", "file": "pack.zip", "memory": 4, "port": 25565, "eula": True}); ok(s == 200, "create accepted")
+    ok(jobs_done()["state"] == "done" and (Q / "fresh.container").exists(), "server created with a Quadlet")
+    ok(call("/api/servers", {"name": "fresh2", "mode": "zip", "file": "pack.zip", "eula": False})[0] == 400, "EULA is required")
+    ok(call("/api/servers", {"name": "../x", "mode": "zip", "file": "pack.zip", "eula": True})[0] == 400, "bad name refused")
+    ok(call("/api/servers", {"name": "cf", "mode": "curseforge", "url": "https://curseforge.com/x", "eula": True})[0] == 400, "CurseForge needs a key")
+    call("/api/servers/old/start", {}); s, r = call("/api/servers/fresh/start", {})
+    ok(s == 409 and r["conflicts"] == ["old"], "port clash gives 409 with the name")
+    call("/api/servers/fresh/start", {"stop_others": True}); jobs_done()
+    ok(call("/api/servers/old")[1]["state"] == "inactive" and call("/api/servers/fresh")[1]["state"] == "active", "switching stops the other server")
+    ok(call("/api/servers/fresh/delete", {"confirm": "wrong"})[0] == 400, "delete needs the typed name")
+    call("/api/servers/fresh/delete", {"confirm": "fresh"}); jobs_done()
+    ok(not (Q / "fresh.container").exists() and any((H / "abyssconsole-trash").iterdir()), "delete moves the server to the trash folder")
+    ok(call("/api/settings", {"cf_key": "abcdefghij1234", "keep_mods": ["bluemap"]})[0] == 200 and oct((H / ".config/abyssconsole/cf.env").stat().st_mode)[-3:] == "600", "settings, key file is private")
+
+    # statistics and the optional Discord link
+    s, st = call("/api/servers/old/statistics?days=7")
+    w = st["world"]
+    ok(s == 200 and st["activity"] is None and st["linked"] is False, "statistics work without the Discord watcher")
+    ok([p["name"] for p in w["players"]] == ["Alice", "Bob"] and w["players"][0]["play"] == 18000 and w["players"][0]["advancements"] == 1, "world leaderboard: names, play time, advancements")
+    ok(w["totals"]["deaths"] == 13 and any(r["label"] == "Most deaths" and r["name"] == "Bob" for r in w["records"]), "world totals and records")
+    ok(call("/api/discord")[1]["installed"] is False, "discord: not installed at first")
+    ok(call("/api/discord/settings", {"feed": True})[0] == 409, "discord: settings refused before connecting")
+    if BOT_SRC:
+        hook = "http://127.0.0.1:18998/api/webhooks/1/secret"
+        ok(call("/api/discord/connect", {"webhook": "ftp://x"})[0] == 200 and jobs_done()["state"] == "failed", "discord: bad webhook fails the job")
+        call("/api/discord/connect", {"webhook": hook}); ok(jobs_done()["state"] == "done", "discord: connect installs the watcher")
+        d = call("/api/discord")[1]
+        ok(d["connected"] and d["installed"] and not d["outdated"] and "secret" not in json.dumps(d), "discord: status connected, webhook hidden")
+        ok(oct((H / ".config/mc-discord/config.json").stat().st_mode)[-3:] == "600", "discord: config file is private")
+        ok(call("/api/discord/settings", {"crash_ping": "hi <@1>"})[0] == 400, "discord: bad crash ping refused")
+        ok(call("/api/discord/settings", {"show": {"tps": False, "alltime": True}, "refresh_seconds": 10, "feed": True, "crash_ping": "<@&123>",
+                                          "recap": {"weekly": True, "weekly_day": 4, "hour": 20, "daily": True}})[0] == 200, "discord: settings saved")
+        d = call("/api/discord")[1]["settings"]
+        ok(d["show"]["tps"] is False and d["show"]["alltime"] is True and d["refresh_seconds"] == 60 and d["recap"]["weekly_day"] == 4 and d["crash_ping"] == "<@&123>", "discord: settings read back (refresh at least 60)")
+        HITS.clear(); ok(call("/api/discord/test", {"server": "old"})[0] == 200 and "Test message" in HITS[0][1], "discord: test message reaches the webhook")
+        HITS.clear(); ok(call("/api/discord/recap", {"server": "old", "days": 7})[0] == 200 and "recap" in HITS[0][1], "discord: recap reaches the webhook")
+        ok(call("/api/discord/test", {"server": "../x"})[0] in (404, 400), "discord: bad server name refused")
+        now = int(time.time()); (H / ".config/mc-discord/stats").mkdir(parents=True, exist_ok=True)
+        (H / ".config/mc-discord/stats/old.jsonl").write_text("\n".join(json.dumps(e) for e in [
+            {"t": now - 7200, "k": "ready"}, {"t": now - 7000, "k": "join", "p": "Alice"}, {"t": now - 3400, "k": "leave", "p": "Alice"},
+            {"t": now - 3000, "k": "sample", "players": 0, "tps": 19.5, "ram": 1000}]) + "\n")
+        a = call("/api/servers/old/statistics?days=7")[1]["activity"]
+        ok(a and a["unique_players"] == 1 and a["playtime_seconds"] == 3600 and a["avg_tps"] == 19.5, "statistics: activity numbers come from the watcher")
+        out = run("stats", "old", "--days", "7").stdout; ok("Alice" in out and "Most deaths: Bob" in out, "cli stats prints activity and world records")
+        ok("watcher installed: True" in run("discord", "status").stdout, "cli discord status")
+        call("/api/discord/disconnect", {})
+    # static and headers
+    with urllib.request.urlopen(U + "/") as r: ok(b"<div id=\"app\">" in r.read() and "default-src" in r.headers["Content-Security-Policy"], "page served with CSP")
+    with urllib.request.urlopen(U + "/..%2f..%2fetc/passwd") as r: ok(b"root:" not in r.read(), "static path traversal refused")
+    # CLI
+    ok("old" in run("list").stdout, "cli list"); ok("ran: say yo" in run("cmd", "old", "say", "yo").stdout, "cli cmd")
+    ok("abyssconsole" in run("version").stdout, "cli version")
+    d = run("download", "file:///etc/passwd"); ok(d.returncode == 1, "cli download refuses non-http links")
+    ok(run("create", "x", "--zip", str(D / "pack.zip")).returncode == 1, "cli create without --eula refused")
+    c = run("create", "viacli", "--zip", str(D / "pack.zip"), "--eula", "--memory", "3"); ok(c.returncode == 0 and (Q / "viacli.container").exists(), "cli create works")
+    # installer from a local tarball
+    tb = T / "src.tar.gz"; subprocess.run(["tar", "-czf", str(tb), "--transform", "s,^,abyssconsole-main/,", "-C", str(ROOT), "abyssconsole", "install.sh"], check=True)
+    ih = {**env, "ABYSSCONSOLE_TARBALL": f"file://{tb}", "ABYSSCONSOLE_PASSWORD": "installer-pass", "PYTHONPATH": ""}
+    ih["HOME"] = str(T / "h2"); (T / "h2").mkdir()
+    old = T / "h2/.config/lodestone"; old.mkdir(parents=True); (old / "config.json").write_text('{"port": 9999}')
+    unit = T / "h2/.config/systemd/user/lodestone.service"; unit.parent.mkdir(parents=True); unit.write_text("")
+    i = subprocess.run(["sh", str(ROOT / "install.sh")], env=ih, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    ok(i.returncode == 0 and (T / "h2/.local/bin/abyssconsole").exists() and (T / "h2/.config/systemd/user/abyssconsole.service").exists(), "installer installs and sets up the service")
+    ok(not unit.exists() and old.exists() and '"port": 9999' in (T / "h2/.config/abyssconsole/config.json").read_text(), "installer takes over an old lodestone install")
+    v = subprocess.run([str(T / "h2/.local/bin/abyssconsole"), "version"], env=ih, capture_output=True, text=True); ok("abyssconsole 1" in v.stdout, "installed command runs")
+finally:
+    srv.terminate(); out = srv.stdout.read().decode()
+    if "Traceback" in out or "error in" in out: print("SERVER LOG:\n" + out[-1500:]); bad.append("server errors")
+print(f"\n{len(bad)} failed" if bad else "\nall passed"); sys.exit(1 if bad else 0)

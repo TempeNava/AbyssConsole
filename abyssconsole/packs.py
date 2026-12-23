@@ -1,0 +1,63 @@
+"""Server pack zips, mod jars and world archives."""
+import re
+import shutil
+import zipfile
+
+from .util import sh
+
+
+def unpack_zip(zip_path, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(folder)
+
+
+def pack_root(folder):
+    """The folder inside an unpacked zip that holds mods/*.jar (some zips wrap everything in one folder)."""
+    for candidate in [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]:
+        if any((candidate / "mods").glob("*.jar")):
+            return candidate
+    raise ValueError("No mods folder with .jar files found in that zip.")
+
+
+def detect_forge(data):
+    """(minecraft version, forge version) from the pack's libraries folder, or None."""
+    for lib in sorted((data / "libraries/net/minecraftforge/forge").glob("*-*")):
+        m = re.match(r"(\d+\.\d+(?:\.\d+)?)-(\d+\.\d+\.\d+)$", lib.name)
+        if m:
+            return m[1], m[2]
+    return None
+
+
+def java_image(minecraft_version):
+    """Minecraft 1.20.5 and newer need Java 21, older ones Java 17."""
+    parts = [int(x) for x in minecraft_version.split(".")] + [0, 0]
+    return "java21" if (parts[1], parts[2]) >= (20, 5) else "java17"
+
+
+def mod_token(jar_name):
+    """The mod's name without version, e.g. BlueMap-5.3-forge-1.20.jar -> bluemap."""
+    return re.split(r"[-_ ](?=\d|forge|neoforge|fabric)", jar_name.lower())[0]
+
+
+def add_mods(data, jars, log):
+    """Copy jars into mods/, replacing older jars of the same mod."""
+    (data / "mods").mkdir(exist_ok=True)
+    for jar in jars:
+        for old in (data / "mods").glob("*.jar"):
+            if mod_token(old.name) == mod_token(jar.name):
+                old.unlink()
+        shutil.copy2(jar, data / "mods" / jar.name)
+        log(f"Added mod {jar.name}")
+
+
+def put_world(data, archive, log):
+    """Unpack a .tar.gz that contains a 'world' folder with level.dat."""
+    log("Checking the world file...")
+    if sh("tar", "-tzf", str(archive), "world/level.dat", timeout=None)[0] != 0:
+        raise RuntimeError("The world archive must be a .tar.gz with a 'world' folder that holds level.dat.")
+    shutil.rmtree(data / "world", ignore_errors=True)
+    log("Unpacking the world...")
+    code, out = sh("tar", "-xzf", str(archive), "-C", str(data), timeout=None)
+    if code != 0:
+        raise RuntimeError("Unpacking the world failed: " + out[-300:])

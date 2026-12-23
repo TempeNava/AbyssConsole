@@ -1,0 +1,80 @@
+// Start-up, the left rail and routing between views.
+import { get } from './api.js';
+import { h, clear, lamp } from './ui.js';
+import { mountJobs } from './components/jobs.js';
+import * as login from './views/login.js';
+import * as dashboard from './views/dashboard.js';
+import * as server from './views/server.js';
+import * as create from './views/create.js';
+import * as settings from './views/settings.js';
+import * as discord from './views/discord.js';
+
+const app = document.getElementById('app');
+const ctx = { servers: [], info: {}, refreshServers: null, go: (hash) => { location.hash = hash; } };
+let dispose = null, jobs = null, railTimer = null, rail = null, main = null, epoch = 0;
+
+async function start() {
+  stopApp();
+  const session = await get('/api/session').catch(() => ({ auth: false, setup: true }));
+  if (!session.auth) return login.mount(clear(app), session, start);
+  ctx.info = await get('/api/info');
+  buildShell();
+  jobs = mountJobs(() => { ctx.refreshServers(); window.dispatchEvent(new Event('jobs-finished')); });
+  ctx.jobs = jobs;
+  await ctx.refreshServers();
+  route();
+}
+
+function stopApp() {
+  epoch++;
+  dispose?.(); dispose = null;
+  clearTimeout(railTimer);
+  jobs?.stop(); jobs = null;
+}
+
+function buildShell() {
+  rail = h('aside', { class: 'rail' });
+  main = h('main', { class: 'main', id: 'main' });
+  clear(app).append(h('div', { class: 'shell' }, rail, main));
+  ctx.refreshServers = async () => {
+    const mine = epoch;
+    try { ctx.servers = await get('/api/servers'); } catch { return; }
+    if (mine === epoch) drawRail();
+  };
+  const poll = () => { railTimer = setTimeout(async () => { await ctx.refreshServers(); poll(); }, 5000); };
+  poll();
+}
+
+function drawRail() {
+  const here = location.hash;
+  const link = (hash, ...kids) => h('a', { class: 'item', href: hash, 'aria-current': here === hash || here.startsWith(hash + '/') ? 'page' : null, onclick: () => rail.classList.remove('open') }, ...kids);
+  clear(rail).append(
+    h('a', { class: 'brand', href: '#/' }, h('i'), 'AbyssConsole'),
+    h('nav', null,
+      h('div', { class: 'group' }, 'Servers'),
+      ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, lamp(s.state), s.name, h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
+      link('#/new', h('span', { 'aria-hidden': 'true' }, '+'), 'New server')),
+    h('footer', null, link('#/discord', 'Discord'), link('#/settings', 'Settings'),
+      h('button', { class: 'btn quiet', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, 'Log out')));
+}
+
+function route() {
+  if (!main) return;
+  dispose?.(); dispose = null;
+  const [, view, a, b] = location.hash.split('/');
+  const page = clear(main);
+  page.append(h('button', { class: 'btn menu-button', 'aria-label': 'Menu', onclick: () => rail.classList.toggle('open'), style: 'margin-bottom:14px' }, 'Menu'));
+  const holder = h('div');
+  page.append(holder);
+  if (view === 'server' && a) dispose = server.mount(holder, ctx, a, b || 'overview');
+  else if (view === 'new') dispose = create.mount(holder, ctx);
+  else if (view === 'discord') dispose = discord.mount(holder, ctx);
+  else if (view === 'settings') dispose = settings.mount(holder, ctx);
+  else dispose = dashboard.mount(holder, ctx);
+  drawRail();
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', route);
+window.addEventListener('logged-out', start);
+start();
