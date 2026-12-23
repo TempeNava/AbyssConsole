@@ -1,10 +1,11 @@
 import { get, post } from '../api.js';
 import { h, clear, attempt, confirmBox } from '../ui.js';
 
-export function mount(el, data) {
+export function mount(el, data, ctx) {
   const url = `/api/servers/${data.name}/configs`;
   let files = [], open = '', original = '';
-  const filter = h('input', { type: 'text', placeholder: 'Find a file, for example: voicechat', 'aria-label': 'Find a config file', oninput: draw });
+  let only = ctx.openConfigs; ctx.openConfigs = null; // set by the Config button on a mod
+  const filter = h('input', { type: 'text', placeholder: 'Find a file, for example: voicechat', 'aria-label': 'Find a config file', oninput: () => { only = null; draw(); } });
   const list = h('select', { size: 8, 'aria-label': 'Config files', onchange: () => choose(list.value) });
   const editor = h('textarea', { class: 'editor', spellcheck: false, disabled: true, 'aria-label': 'File contents', oninput: () => { save.disabled = editor.value === original; } });
   const save = h('button', { class: 'btn primary', disabled: true, onclick: write }, 'Save file');
@@ -14,7 +15,7 @@ export function mount(el, data) {
 
   function draw() {
     const q = filter.value.toLowerCase();
-    clear(list).append(...files.filter((f) => f.toLowerCase().includes(q)).map((f) => h('option', { value: f, selected: f === open }, f)));
+    clear(list).append(...(only || files).filter((f) => f.toLowerCase().includes(q)).map((f) => h('option', { value: f, selected: f === open }, f)));
   }
   async function choose(file) {
     // the textarea turns CRLF into LF, so compare with what it holds
@@ -30,5 +31,5 @@ export function mount(el, data) {
     original = editor.value;
     if (r.restart_needed && await confirmBox('Restart now?', 'The change applies after a restart.', 'Restart')) await attempt(() => post(`/api/servers/${data.name}/restart`));
   }
-  attempt(async () => { files = (await get(url)).files; draw(); if (!files.length) title.textContent = 'No config files yet. Start the server once.'; });
+  attempt(async () => { files = (await get(url)).files; draw(); if (only?.length) choose(only[0]); if (!files.length) title.textContent = 'No config files yet. Start the server once.'; });
 }

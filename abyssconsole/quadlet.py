@@ -40,6 +40,12 @@ def remove_env(path, key):
     path.write_text(pattern.sub("", text))
 
 
+def set_game_port(path, port):
+    """Change the host port that leads to Minecraft."""
+    text = re.sub(r"^(PublishPort=(?:[\d.]+:)?)\d+(:25565)\b", lambda m: f"{m[1]}{port}{m[2]}", path.read_text(), flags=re.M)
+    path.write_text(text)
+
+
 def set_boot(path, enabled):
     """Turn 'start when the laptop boots' on or off."""
     text = re.sub(r"^\[Install\]\n(?:#?WantedBy=.*\n?)*", "", path.read_text(), flags=re.M).rstrip("\n") + "\n"

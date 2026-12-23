@@ -203,3 +203,13 @@ select[size] { font-family: var(--mono); font-size: .85rem; }
 
 [hidden] { display: none !important; } /* .field and .row set display, which beat the hidden attribute */
 .tabs { flex-wrap: wrap; }
+
+body { caret-color: transparent; }
+input, textarea { caret-color: auto; }
+.main { margin: 0 auto; max-width: 1160px; }
+table, .ledger { background: var(--slab); border: 1px solid var(--line); border-radius: var(--radius); border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.ledger > div { padding: 10px 14px; }
+td, th { padding-inline: 14px; }
+tr:last-child td, .ledger > div:last-child { border-bottom: 0; }
+.stat { background: var(--slab); border-radius: var(--radius); padding: 12px 14px; }
+.tabs { overflow: visible; }

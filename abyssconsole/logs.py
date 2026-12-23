@@ -1,13 +1,16 @@
 """Reading server logs: the live log, older logs and crash reports."""
 import gzip
+import re
 
 from .util import ApiError, is_safe_filename, sh
 
 MAX_BYTES = 300_000
+# the panel's own checks connect over RCON every few seconds, and the game logs each one
+NOISE = re.compile(rb"Thread RCON Client \S+ (started|shutting down)|container health_status")
 
 
 def _tail_text(data, lines):
-    return b"".join(data.splitlines(keepends=True)[-lines:]).decode(errors="replace")
+    return b"".join([l for l in data.splitlines(keepends=True) if not NOISE.search(l)][-lines:]).decode(errors="replace")
 
 
 def sources(server):
@@ -18,6 +21,33 @@ def sources(server):
     found += [{"key": f"crash:{f.name}", "label": f"Crash report {f.name}"} for f in crashes[:20]]
     found += [{"key": f"old:{f.name}", "label": f"Older log {f.name}"} for f in older[:20]]
     return found
+
+
+# pattern in the log -> what it means. First match wins, so the specific ones come first.
+CAUSES = [
+    (r"invalid dist DEDICATED_SERVER", "A mod that only works on players' computers is on the server. Find its name in the lines below and switch it off in Mods."),
+    (r"Missing or unsupported mandatory dependencies|Mod ID: '.+', Requested by", "A mod needs another mod that is missing or the wrong version. The lines below name both."),
+    (r"DuplicateModsFoundException|Found duplicate mods", "The same mod is installed twice. Delete one copy in Mods."),
+    (r"OutOfMemoryError", "The server ran out of memory. Give it more in Options."),
+    (r"UnsupportedClassVersionError", "Wrong Java version. Minecraft 1.20.5 and newer need Java 21."),
+    (r"FAILED TO BIND TO PORT|Address already in use", "Another program is already using the game port."),
+    (r"Mod loading has failed|LoadingFailedException", "A mod failed to load. The lines below usually name it."),
+]
+_NAMES = r"Requested by|Mod ID:|Mod File:|Failure message|Caused by|Exception|/ERROR\]|/FATAL\]"
+
+
+def why(server):
+    """A guess at the reason for a crash: {"hint", "lines"} from the live log and the service journal."""
+    journal = sh("journalctl", "--user", "-u", server.name, "-n", "300", "--no-pager", "-o", "cat", timeout=15)[1]
+    try:
+        live = read(server, "live", 2000)
+    except ApiError:
+        live = ""
+    text = journal + "\n" + live
+    hint = next((meaning for pattern, meaning in CAUSES if re.search(pattern, text)),
+                "No common cause found. The last errors are below.")
+    found = [line.strip()[:300] for line in text.splitlines() if re.search(_NAMES, line)]
+    return {"hint": hint, "lines": list(dict.fromkeys(found))[-12:]}
 
 
 def read(server, key, lines=400):

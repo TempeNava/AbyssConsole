@@ -114,6 +114,9 @@ def connect(webhook, crash_webhook, log):
         script = r.read().decode()
     if not script.startswith("#!/usr/bin/env python3") or "mc-discord" not in script:
         raise RuntimeError("The download does not look like the watcher script.")
+    if "--services" not in script:
+        raise RuntimeError("The watcher on GitHub (mc-discord-status) is an old version that AbyssConsole cannot set up. "
+                           "Upload the newest mc-discord.py there, then connect again. Nothing was changed.")
     BOT.parent.mkdir(parents=True, exist_ok=True)
     BOT.write_text(script)
     BOT.chmod(0o755)

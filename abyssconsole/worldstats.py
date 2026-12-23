@@ -1,7 +1,8 @@
 """Numbers from the world itself: the stat files Minecraft keeps for every player."""
 import json
 
-WALK = ("walk", "sprint", "swim", "fly", "aviate", "boat", "horse", "minecart", "pig", "strider")
+WALK = ("walk", "sprint", "swim", "fly", "aviate", "boat", "horse", "minecart", "pig", "strider",
+        "crouch", "climb", "walk_on_water", "walk_under_water")
 # what the "records" list shows: key, label
 RECORDS = [("play", "Most time played"), ("deaths", "Most deaths"), ("kills", "Most mobs killed"), ("mined", "Most blocks mined"),
            ("walked_km", "Furthest travelled"), ("jumps", "Most jumps"), ("advancements", "Most advancements")]
@@ -25,7 +26,7 @@ def leaderboard(server):
         s = _read(f).get("stats", {})
         c = s.get("minecraft:custom", {})
         done = [k for k, v in _read(server.data / "world" / "advancements" / f.name).items()
-                if isinstance(v, dict) and v.get("done") and not k.startswith("minecraft:recipes/")]
+                if isinstance(v, dict) and v.get("done") and "recipe" not in k]  # recipe unlocks, from mods too, are not advancements
         players.append({
             "name": names.get(f.stem, f.stem[:8]),
             "play": c.get("minecraft:play_time", c.get("minecraft:play_one_minute", 0)) // 20,  # ticks to seconds

@@ -122,6 +122,8 @@ def get(name):
     raise ApiError(404, "No such server.")
 
 
-def next_free_port():
-    used = {s.game for s in all_servers()}
-    return next(p for p in range(25565, 25700) if p not in used)
+def only_boot(server):
+    """Servers that share a port cannot all start with the laptop, so the others stop doing it."""
+    for other in all_servers():
+        if other.name != server.name and other.boot and set(other.ports) & set(server.ports):
+            quadlet.set_boot(other.file, False)

@@ -105,6 +105,14 @@ def create(ns, log):
         quadlet_file.write_text(quadlet.render(ns.name, image, env, ports, ns.boot, env_file))
         ctl("daemon-reload")
         schedule.write(servers.get(ns.name), ns.nightly, ns.time, 2)
+        server = servers.get(ns.name)
+        if ns.boot:
+            servers.only_boot(server)
+            ctl("daemon-reload")
+        running = [o.name for o in server.conflicts()]
+        if running:
+            log(f"Created, but not started: {', '.join(running)} is running on the same port. Press Start to switch.")
+            return
         ctl("start", "--no-block", ns.name)
         slow = " It downloads the pack on first start, so this takes a while." if ns.mode != "zip" else ""
         log(f"Created and starting.{slow} Address: {tailscale_ip() or '<your tailscale address>'}:{ns.port}")

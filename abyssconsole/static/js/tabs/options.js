@@ -18,6 +18,7 @@ export function mount(el, data, ctx) {
       return def.kind === 'bool' ? h('label', { class: 'check' }, input, h('span', null, def.label)) : h('label', { class: 'field' }, h('span', null, def.label), input);
     };
     const memory = h('input', { type: 'number', min: 1, max: 64, value: o.memory });
+    const port = h('input', { type: 'number', min: 1024, max: 65535, value: o.port ?? '' });
     const aikar = h('input', { type: 'checkbox', checked: o.aikar }), boot = h('input', { type: 'checkbox', checked: o.boot });
     const night = h('input', { type: 'checkbox', checked: o.nightly.enabled }), time = h('input', { type: 'text', value: o.nightly.time, style: 'width:90px' });
     const days = h('input', { type: 'number', min: 1, max: 30, value: o.nightly.days, style: 'width:80px' });
@@ -27,7 +28,7 @@ export function mount(el, data, ctx) {
         const i = inputs[def.key], value = def.kind === 'bool' ? String(i.checked) : i.value;
         if (value !== (o.props?.[def.key] ?? (def.kind === 'bool' ? 'false' : ''))) props[def.key] = def.kind === 'bool' ? i.checked : i.value;
       }
-      const body = { memory: +memory.value, aikar: aikar.checked, boot: boot.checked, nightly: { enabled: night.checked, time: time.value, days: +days.value } };
+      const body = { port: +port.value || 0, memory: +memory.value, aikar: aikar.checked, boot: boot.checked, nightly: { enabled: night.checked, time: time.value, days: +days.value } };
       if (o.props) body.props = props;
       const r = await attempt(() => post(`/api/servers/${name}/options`, body), 'Saved');
       if (r?.restart_needed && await confirmBox('Restart now?', 'Most settings apply after a restart.', 'Restart')) await attempt(() => post(`/api/servers/${name}/restart`));
@@ -38,8 +39,9 @@ export function mount(el, data, ctx) {
         o.props && o.defs.map(field)),
       h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Performance and startup'),
         h('label', { class: 'field' }, h('span', null, 'Memory (GB)'), memory),
+        h('label', { class: 'field' }, h('span', null, 'Game port (25565 is the normal one)'), port),
         h('label', { class: 'check' }, aikar, h('span', null, 'Optimised Java flags (recommended for modded servers)')),
-        h('label', { class: 'check' }, boot, h('span', null, 'Start this server when the laptop boots'))),
+        h('label', { class: 'check' }, boot, h('span', null, 'Start this server when the laptop boots (only one server can)'))),
       h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Nightly backup and restart'),
         h('label', { class: 'check' }, night, h('span', null, 'Back up and restart every night')),
         h('div', { class: 'row' }, h('span', null, 'Restart at'), time, h('span', null, 'and keep backups for'), days, h('span', null, 'days'))),

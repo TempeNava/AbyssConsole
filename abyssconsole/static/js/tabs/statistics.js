@@ -54,9 +54,9 @@ export function mount(el, data) {
     const t = w.totals;
     return [
       section('In the world, all time', h('div', { class: 'stats' }, stat(hm(t.play), 'time played'), stat(num(t.mined), 'blocks mined'), stat(num(t.kills), 'mobs killed'),
-        stat(num(t.deaths), 'deaths'), stat(num(Math.round(t.walked_km)), 'km travelled'), stat(num(t.crafted), 'items crafted'), stat(num(t.jumps), 'jumps')),
+        stat(num(t.deaths), 'deaths'), stat(num(Math.round(t.walked_km * 10) / 10), 'km travelled'), stat(num(t.crafted), 'items crafted'), stat(num(t.jumps), 'jumps')),
         h('div', { class: 'ledger', style: 'margin-top:14px' }, w.records.map((r) => h('div', null, h('span', null, r.label), h('span', null, `${r.name}, ${r.label.includes('time') ? hm(r.value) : num(r.value)}`))))),
-      section('Leaderboard', h('p', { class: 'hint' }, 'Click a column to sort. These come from the world files, so they cover everything since the world was created.'),
+      section('Leaderboard', h('p', { class: 'hint' }, 'Click a column to sort. These come from the world files, so they cover everything since the world was created. The game saves them when a player leaves and every few minutes.'),
         h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, COLUMNS.map(([k, l]) => h('th', { class: k === 'name' ? '' : 'num' }, h('button', { class: 'sort', 'aria-sort': sort === k ? 'descending' : 'none', onclick: () => { sort = k; draw(last); } }, l, sort === k ? ' ▾' : ''))))),
           h('tbody', null, rows.map((p) => h('tr', null, COLUMNS.map(([k]) => h('td', { class: k === 'name' ? '' : 'num' }, k === 'name' ? p.name : k === 'play' ? hm(p.play) : num(p[k])))))))))];
   }

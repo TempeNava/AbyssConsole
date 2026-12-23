@@ -62,13 +62,17 @@ def normalise(key, value):
 
 def read(server):
     memory = re.sub(r"\D", "", server.env.get("MEMORY", "")) or "0"
-    return {"props": read_props(server), "memory": int(memory), "boot": server.boot, "kind": server.kind,
+    return {"props": read_props(server), "port": server.game, "memory": int(memory), "boot": server.boot, "kind": server.kind,
             "aikar": server.env.get("USE_AIKAR_FLAGS", "").lower() == "true",
             "nightly": schedule.read(server),
             "defs": [{"key": k, "label": v[0], "kind": v[1], "choices": v[3]} for k, v in PROPS.items()]}
 
 
 def save(server, body):
+    port = int(body.get("port") or 0)
+    if port and port != server.game:  # checked before anything is written
+        if not server.game or not 1024 <= port <= 65535 or port in {p for p, _ in server.ports}:
+            raise ApiError(400, "Game port: 1024 to 65535, and not one this server already uses.")
     changes = {k: normalise(k, v) for k, v in (body.get("props") or {}).items() if k in PROPS}
     if changes:
         if read_props(server) is None:
@@ -83,8 +87,13 @@ def save(server, body):
         server.edit_env("MEMORY", f"{memory}G")
     if "aikar" in body:
         server.edit_env("USE_AIKAR_FLAGS", "true" if body["aikar"] else "false")
+    if port and port != server.game:
+        quadlet.set_game_port(server.file, port)
     if "boot" in body:
         quadlet.set_boot(server.file, bool(body["boot"]))
+        if body["boot"]:
+            from . import servers
+            servers.only_boot(server)
     ctl("daemon-reload")
     night = body.get("nightly")
     if night:

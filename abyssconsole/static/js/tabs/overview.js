@@ -1,3 +1,4 @@
+import { get } from '../api.js';
 import { h, clear, bytes, duration, copyText, STATE_TEXT } from '../ui.js';
 
 export function mount(el, data) {
@@ -5,7 +6,20 @@ export function mount(el, data) {
   el.append(root);
   const ledger = (rows) => h('div', { class: 'ledger' }, rows.filter(Boolean).map(([k, v]) => h('div', null, h('span', null, k), h('span', null, v))));
 
+  const crash = h('div', { class: 'panel bad', style: 'margin-bottom:24px' });
+  let asked = false;
+  async function explain(name) {
+    asked = true;
+    crash.append(h('h3', null, 'The server crashed'), h('p', { class: 'dim' }, 'Reading the log...'));
+    const r = await get(`/api/servers/${name}/why`).catch(() => null);
+    clear(crash).append(h('h3', null, 'The server crashed'),
+      h('p', null, r ? r.hint : 'Could not read the log. Check the Console tab.'),
+      r?.lines.length > 0 && h('pre', { class: 'console', style: 'height:auto;max-height:260px' }, r.lines.join('\n')));
+  }
+
   function draw(d) {
+    if (d.state !== 'failed') { asked = false; clear(crash); }
+    else if (!asked) explain(d.name);
     const up = d.state === 'active';
     const players = d.online ? `${d.online.count} of ${d.online.max}${d.online.names.length ? ': ' + d.online.names.join(', ') : ''}` : '-';
     const disk = d.disk || {};
@@ -14,7 +28,7 @@ export function mount(el, data) {
         ? h('div', { class: 'plate' }, h('span', { class: 'label' }, 'Join with'), h('code', null, d.address), h('button', { class: 'btn', onclick: () => copyText(d.address) }, 'Copy'))
         : h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'No join address yet. Tailscale has no IP on this laptop, or the server has no game port.'),
       d.busy && h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'A task is running on this server. See the task list in the corner.'),
-      d.state === 'failed' && h('div', { class: 'panel bad', style: 'margin-bottom:24px' }, 'The server crashed and gave up restarting. Check the log in the Console tab, then press Start again.'),
+      d.state === 'failed' && crash,
       h('div', { class: 'grid2', style: 'gap:36px' },
         h('div', { class: 'section' }, h('h2', null, 'Right now'), ledger([
           ['Status', STATE_TEXT[d.state] || d.state], up && ['Players', players], up && d.tps != null && ['Speed', `${d.tps} ticks per second (${d.mspt} ms per tick)`],

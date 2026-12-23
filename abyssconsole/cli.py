@@ -161,7 +161,7 @@ def cmd_create(a):
     ns = lifecycle.NewServer(
         name=a.name, mode="zip" if a.zip else "curseforge" if a.curseforge else "modrinth",
         zip=Path(a.zip).expanduser() if a.zip else None, url=a.curseforge or a.modrinth or "", version=a.version,
-        cf_key=a.cf_key, java=a.java, memory=a.memory, port=a.port or servers.next_free_port(),
+        cf_key=a.cf_key, java=a.java, memory=a.memory, port=a.port or 25565,
         world=Path(a.world).expanduser() if a.world else None, mods=[Path(m).expanduser() for m in a.mod],
         bluemap=not a.no_bluemap, voice=not a.no_voice, nightly=not a.no_nightly, time=a.time, boot=a.boot, eula=a.eula)
     try:

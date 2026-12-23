@@ -60,7 +60,7 @@ if BOT_SRC: env["ABYSSCONSOLE_BOT_URL"] = BOT_SRC
 (H / "old/data/usercache.json").write_text(json.dumps([{"name": "Alice", "uuid": "u-1"}, {"name": "Bob", "uuid": "u-2"}]))
 for u, play, deaths in (("u-1", 72000 * 5, 4), ("u-2", 72000, 9)):
     (H / f"old/data/world/stats/{u}.json").write_text(json.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": play, "minecraft:deaths": deaths, "minecraft:mob_kills": 10, "minecraft:walk_one_cm": 200000}, "minecraft:mined": {"minecraft:stone": 100}}}))
-(H / "old/data/world/advancements/u-1.json").write_text(json.dumps({"DataVersion": 1, "minecraft:story/root": {"done": True}, "minecraft:recipes/x": {"done": True}, "minecraft:story/a": {"done": False}}))
+(H / "old/data/world/advancements/u-1.json").write_text(json.dumps({"DataVersion": 1, "minecraft:story/root": {"done": True}, "minecraft:recipes/x": {"done": True}, "create:recipes/y": {"done": True}, "minecraft:story/a": {"done": False}}))
 
 def run(*a, **kw): return subprocess.run([sys.executable, "-m", "abyssconsole", *a], env={**env, **kw.pop("env", {})}, capture_output=True, text=True, cwd=ROOT, **kw)
 subprocess.run([sys.executable, "-c", "from abyssconsole import config; config.set_password('correct horse')"], env=env, check=True)
@@ -143,6 +143,23 @@ try:
     call("/api/servers/fresh/delete", {"confirm": "fresh"}); jobs_done()
     ok(not (Q / "fresh.container").exists() and any((H / "abyssconsole-trash").iterdir()), "delete moves the server to the trash folder")
     ok(call("/api/settings", {"cf_key": "abcdefghij1234", "keep_mods": ["bluemap"]})[0] == 200 and oct((H / ".config/abyssconsole/cf.env").stat().st_mode)[-3:] == "600", "settings, key file is private")
+
+    with zipfile.ZipFile(D / "cool-forge-2.0.jar", "w") as z: z.writestr("META-INF/mods.toml", '[[mods]]\nmodId="coolmod"\n[[dependencies.coolmod]]\nmodId="forge"\n')
+    (H / "old/data/config/coolmod-common.toml").write_text("a=1"); (H / "old/data/config/forge-common.toml").write_text("a=1")
+    ok(call("/api/servers/old/mods", {"action": "add", "file": "cool-forge-2.0.jar"})[0] == 200, "mod added from Downloads")
+    mine = [m for m in call("/api/servers/old/mods")[1] if m["name"] == "cool-forge-2.0.jar"][0]
+    ok(mine["configs"] == ["config/coolmod-common.toml"], "mod linked to its config, not its dependency's")
+    (H / "old/data/logs/latest.log").write_text("Attempted to load class x for invalid dist DEDICATED_SERVER\n")
+    ok("players' computers" in call("/api/servers/old/why")[1]["hint"], "crash reason explained")
+
+    ok(call("/api/servers/old/options", {"port": 8100, "boot": False})[0] == 200 and call("/api/servers/old/options")[1]["port"] == 8100, "game port changed")
+    ok(call("/api/servers/old/options", {"port": 80})[0] == 400, "bad port refused")
+    call("/api/servers/old/options", {"port": 25565, "boot": True})
+    call("/api/servers", {"name": "second", "mode": "zip", "file": "pack.zip", "boot": True, "eula": True}); jobs_done()
+    ok("PublishPort=25565:25565" in (Q / "second.container").read_text(), "new servers use the same port")
+    ok("WantedBy" not in (Q / "old.container").read_text() and "WantedBy" in (Q / "second.container").read_text(), "only one server starts on boot")
+    call("/api/servers/old/start", {}); (H / "old/data/logs/latest.log").write_text("Thread RCON Client /127.0.0.1 started\nhello\n")
+    ok(call("/api/servers/old/logs")[1]["text"] == "hello\n", "health check lines hidden")
 
     # statistics and the optional Discord link
     s, st = call("/api/servers/old/statistics?days=7")

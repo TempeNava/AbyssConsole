@@ -11,7 +11,7 @@ export function mount(el, ctx) {
   const version = h('input', { type: 'text', placeholder: 'Newest' });
   const cfKey = h('input', { type: 'password', placeholder: 'Paste your CurseForge API key', autocomplete: 'off' });
   const memory = h('input', { type: 'number', min: 1, max: 64, value: 9 });
-  const port = h('input', { type: 'number', min: 1024, max: 65535, placeholder: 'Automatic' });
+  const port = h('input', { type: 'number', min: 1024, max: 65535, placeholder: '25565' });
   const java = h('select', null, ['17', '21', '8'].map((v) => h('option', { value: v }, `Java ${v}`)));
   const world = picker({ kind: 'world' });
   const mods = picker({ kind: 'mod', multiple: true });

@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, players, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, packs, players, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -138,7 +138,7 @@ def create(req):
         name=str(b.get("name", "")).strip(), mode=str(b.get("mode", "")),
         zip=_download(b["file"]) if b.get("mode") == "zip" else None,
         url=str(b.get("url", "")).strip(), version=str(b.get("version", "")).strip(), cf_key=str(b.get("cf_key", "")).strip(),
-        java=str(b.get("java", "17")), memory=int(b.get("memory") or 9), port=int(b.get("port") or servers.next_free_port()),
+        java=str(b.get("java", "17")), memory=int(b.get("memory") or 9), port=int(b.get("port") or 25565),
         world=_download(b["world"]) if b.get("world") else None, mods=[_download(m) for m in b.get("mods", [])],
         bluemap=bool(b.get("bluemap", True)), voice=bool(b.get("voice", True)),
         chunky=bool(b.get("chunky", True)), nightly=bool(b.get("nightly", True)),
@@ -204,6 +204,11 @@ def command(req):
 def log_view(req):
     return {"sources": logs.sources(req.server),
             "text": logs.read(req.server, req.query.get("key", "live"), min(int(req.query.get("lines", 400)), 2000))}
+
+
+@route("GET", "/api/servers/{name}/why")
+def why(req):
+    return logs.why(req.server)
 
 
 @route("GET", "/api/servers/{name}/backups")
@@ -279,7 +284,11 @@ def mods_get(req):
 
 @route("POST", "/api/servers/{name}/mods")
 def mods_act(req):
-    mods.act(req.server, str(req.body.get("action", "")), str(req.body.get("file", "")))
+    if req.body.get("action") == "add":
+        _idle(req.server)
+        packs.add_mods(req.server.data, [_download(req.body.get("file"))], lambda line: None)
+    else:
+        mods.act(req.server, str(req.body.get("action", "")), str(req.body.get("file", "")))
     return {"ok": True}
 
 
