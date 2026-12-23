@@ -63,7 +63,7 @@ def _live(server):
 def server_overview(server):
     state = server.shown_state()  # never cached, so the header changes the moment a button is pressed
     ip = tailscale_ip()
-    info = {"state": state, "address": server.address(), "game": server.game, "disk": _disk(server),
+    info = {"state": state, "address": server.address(), "game": server.game, "note": server.info(), "disk": _disk(server),
             "map": f"http://{ip}:8100" if (8100, "tcp") in server.ports and ip else ""}
     if state == "active":
         info.update(_live(server))

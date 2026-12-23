@@ -87,6 +87,13 @@ class Server:
         ip = tailscale_ip()
         return f"{ip}:{self.game}" if ip and self.game else ""
 
+    def info(self):
+        """The note for players. The Discord watcher reads the same file."""
+        try:
+            return (self.base / "info.txt").read_text(errors="replace").strip()
+        except OSError:
+            return ""
+
     def brief(self):
         return {"name": self.name, "state": self.shown_state(), "game": self.game, "memory": self.env.get("MEMORY", ""),
                 "kind": self.kind, "managed": self.managed, "address": self.address()}

@@ -18,6 +18,7 @@ export function mount(el, data, ctx) {
       return def.kind === 'bool' ? h('label', { class: 'check' }, input, h('span', null, def.label)) : h('label', { class: 'field' }, h('span', null, def.label), input);
     };
     const memory = h('input', { type: 'number', min: 1, max: 64, value: o.memory });
+    const info = h('textarea', { rows: 4, maxLength: 500, value: o.info, placeholder: 'ModPack: Industrial Village\nVersion: 1.12\nMod you need to add: Simple Voice Chat' });
     const port = h('input', { type: 'number', min: 1024, max: 65535, value: o.port ?? '' });
     const aikar = h('input', { type: 'checkbox', checked: o.aikar }), boot = h('input', { type: 'checkbox', checked: o.boot });
     const night = h('input', { type: 'checkbox', checked: o.nightly.enabled }), time = h('input', { type: 'text', value: o.nightly.time, style: 'width:90px' });
@@ -28,7 +29,7 @@ export function mount(el, data, ctx) {
         const i = inputs[def.key], value = def.kind === 'bool' ? String(i.checked) : i.value;
         if (value !== (o.props?.[def.key] ?? (def.kind === 'bool' ? 'false' : ''))) props[def.key] = def.kind === 'bool' ? i.checked : i.value;
       }
-      const body = { port: +port.value || 0, memory: +memory.value, aikar: aikar.checked, boot: boot.checked, nightly: { enabled: night.checked, time: time.value, days: +days.value } };
+      const body = { info: info.value, port: +port.value || 0, memory: +memory.value, aikar: aikar.checked, boot: boot.checked, nightly: { enabled: night.checked, time: time.value, days: +days.value } };
       if (o.props) body.props = props;
       const r = await attempt(() => post(`/api/servers/${name}/options`, body), 'Saved');
       if (r?.restart_needed && await confirmBox('Restart now?', 'Most settings apply after a restart.', 'Restart')) await attempt(() => post(`/api/servers/${name}/restart`));
@@ -37,6 +38,8 @@ export function mount(el, data, ctx) {
       h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Game settings'),
         !o.props && h('div', { class: 'panel warn' }, 'server.properties does not exist yet. Start the server once, then come back here.'),
         o.props && o.defs.map(field)),
+      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Info for players'),
+        h('label', { class: 'field' }, h('span', null, 'Shown on the Overview and the Discord card. The address and map link are added for you.'), info)),
       h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Performance and startup'),
         h('label', { class: 'field' }, h('span', null, 'Memory (GB)'), memory),
         h('label', { class: 'field' }, h('span', null, 'Game port (25565 is the normal one)'), port),

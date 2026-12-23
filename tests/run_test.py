@@ -161,6 +161,10 @@ try:
     call("/api/servers/old/start", {}); (H / "old/data/logs/latest.log").write_text("Thread RCON Client /127.0.0.1 started\nhello\n")
     ok(call("/api/servers/old/logs")[1]["text"] == "hello\n", "health check lines hidden")
 
+    plus = "spy_glass-1.5+mc1.20[forge].jar"; (H / "old/data/mods" / plus).write_text("j")
+    ok(call("/api/servers/old/mods", {"action": "toggle", "file": plus})[0] == 200 and call("/api/servers/old/mods", {"action": "delete", "file": plus + ".disabled"})[0] == 200, "mod with + in its name toggles and deletes")
+    call("/api/servers/old/options", {"info": "ModPack: X\nver 1"}); ok(call("/api/servers/old")[1]["note"] == "ModPack: X\nver 1", "info for players saved and shown")
+
     # statistics and the optional Discord link
     s, st = call("/api/servers/old/statistics?days=7")
     w = st["world"]

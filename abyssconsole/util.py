@@ -3,7 +3,7 @@ import re
 import subprocess
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")  # server names
-FILE_RE = re.compile(r"^[\w.() -]{1,200}$")  # file names the panel is allowed to touch
+FILE_RE = re.compile(r"^[^/\\\x00-\x1f]{1,200}$")  # file names the panel is allowed to touch
 PLAYER_RE = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
