@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlparse
 
-from . import api, config, public
+from . import api, config, files, public
 from .util import ApiError, is_safe_filename
 
 STATIC = Path(__file__).parent / "static"
@@ -129,13 +129,19 @@ class Handler(BaseHTTPRequestHandler):
         """Stream a file from the browser into the Downloads folder. Needs a Content-Length."""
         name, kind = query.get("name", ""), query.get("kind", "")
         suffixes = api.UPLOAD_KINDS.get(kind)
-        if not suffixes or not is_safe_filename(name) or not name.lower().endswith(suffixes):
+        if kind == "file":  # file manager: any type, into the folder that is open
+            folder, suffixes = files.upload_folder(query.get("path", "")), ""
+        else:
+            folder = config.DOWNLOADS
+        if suffixes is None or not is_safe_filename(name) or not name.lower().endswith(suffixes):
             raise ApiError(400, "That file type is not accepted here.")
         size = int(self.headers.get("Content-Length") or 0)
-        config.DOWNLOADS.mkdir(parents=True, exist_ok=True)
-        if size <= 0 or shutil.disk_usage(config.DOWNLOADS).free < size * 1.1:
+        folder.mkdir(parents=True, exist_ok=True)
+        if kind == "file" and (folder / name).exists():
+            raise ApiError(409, f"{name} is already there. Rename or delete it first.")
+        if size < 0 or size == 0 and kind != "file" or shutil.disk_usage(folder).free < size * 1.1:
             raise ApiError(413, "Empty upload or not enough free disk space.")
-        tmp = config.DOWNLOADS / (name + ".part")
+        tmp = folder / (name + ".part")
         try:
             with open(tmp, "wb") as out:
                 left = size
@@ -145,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ApiError(400, "Upload was cut off.")
                     out.write(chunk)
                     left -= len(chunk)
-            tmp.replace(config.DOWNLOADS / name)
+            tmp.replace(folder / name)
         finally:
             tmp.unlink(missing_ok=True)
         self.send_json({"ok": True, "name": name})
@@ -176,8 +182,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(response.name)}")
         self.headers_common()
         self.end_headers()
-        with open(response.path, "rb") as f:
-            shutil.copyfileobj(f, self.wfile, 1 << 20)
+        try:
+            with open(response.path, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, 1 << 20)
+        finally:
+            if response.temporary:
+                response.path.unlink(missing_ok=True)
 
     def static(self, path):
         relative = "index.html" if path in ("/", "") else path.lstrip("/")

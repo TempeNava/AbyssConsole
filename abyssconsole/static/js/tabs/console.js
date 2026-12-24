@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { h, clear, attempt, selecting } from '../ui.js';
+import { h, clear, attempt, selecting, promptBox } from '../ui.js';
 
 const kind = (line) => /\/(ERROR|FATAL)\]|Exception/.test(line) ? 'err' : /\/WARN\]/.test(line) ? 'warn' : /<[^>]+>|\[Server\]/.test(line) ? 'chat' : '';
 
@@ -33,6 +33,9 @@ export function mount(el, data) {
     const text = input.value.trim();
     if (!text) return;
     history.push(text); at = history.length; input.value = '';
+    await run(text);
+  }
+  async function run(text) {
     const r = await attempt(() => post(`/api/servers/${name}/cmd`, { command: text }));
     if (r?.output) out.append(h('div', { class: 'chat' }, `> ${text}`), ...r.output.split('\n').map((l) => h('div', null, l)));
     out.scrollTop = out.scrollHeight;
@@ -42,7 +45,12 @@ export function mount(el, data) {
     else if (e.key === 'ArrowUp' && at > 0) { input.value = history[--at]; e.preventDefault(); }
     else if (e.key === 'ArrowDown') { input.value = history[++at] || ''; at = Math.min(at, history.length); }
   });
-  el.append(h('div', { class: 'row', style: 'margin-bottom:10px' }, source), out,
+  const quick = (label, command) => h('button', { class: 'btn small', onclick: () => run(command) }, label);
+  const announce = h('button', { class: 'btn small', onclick: async () => {
+    const text = (await promptBox('Message to players', 'Shown in the game chat', '', 'Send'))?.trim();
+    if (text) await run(`say ${text}`);
+  } }, 'Message players');
+  el.append(h('div', { class: 'row', style: 'margin-bottom:10px' }, source, announce, quick('Save world', 'save-all'), quick('Set day', 'time set day'), quick('Clear weather', 'weather clear')), out,
     h('div', { class: 'cmdline' }, input, h('button', { class: 'btn primary', onclick: send }, 'Send')));
   load();
   return { dispose: () => { alive = false; clearTimeout(timer); } };

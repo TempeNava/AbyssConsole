@@ -196,6 +196,26 @@ try:
     ok([p["advancements"] for p in board] == [1, 1], "only advancements the game shows are counted")
     (H / "old/data/mods/adv.jar").unlink()
 
+    fs = lambda action, path, **kw: call("/api/fs", {"action": action, "path": path, **kw})[0]
+    from urllib.parse import quote
+    ls = lambda path: [i["name"] for i in call("/api/fs?path=" + quote(path))[1].get("items", [])]
+    ok("old" in ls("") and "data" in ls("old") and call("/api/fs", opener=urllib.request.build_opener())[0] == 401, "files: roots, password needed")
+    ok(call("/api/fs?path=old/../..")[0] == 404 and call("/api/fs?path=.config")[0] == 404 and fs("delete", "old/data") == 400 and fs("delete", "old") == 400, "files: nothing outside, main folders stay")
+    os.symlink("/etc", H / "old/data/link")
+    ok(call("/api/fs?path=old/data/link")[0] == 400 and "link" not in ls("old/data"), "files: links refused")
+    ok(fs("mkdir", "old/data", name="stuff") == 200 and fs("mkdir", "old/data", name="../x") == 400, "files: new folder")
+    ok(call("/api/upload?kind=file&path=old/data/stuff&name=n.txt", raw=b"hi")[0] == 200 and (H / "old/data/stuff/n.txt").read_text() == "hi", "files: upload")
+    ok(call("/api/upload?kind=file&path=old/data/stuff&name=n.txt", raw=b"no")[0] == 409, "files: upload never overwrites")
+    ok(fs("save", "old/data/stuff/n.txt", text="new") == 200 and call("/api/fs-text?path=old/data/stuff/n.txt")[1]["text"] == "new" and (H / "old/data/stuff/n.txt.bak").read_text() == "hi", "files: edit keeps a copy")
+    zipped = anon_get = op.open(U + "/api/fs-download?path=old/data/stuff").read()
+    (H / "Downloads/s.zip").write_bytes(zipped)
+    ok(fs("unzip", "Downloads/s.zip") == 200 and (H / "Downloads/s/n.txt").read_text() == "new", "files: folder download and unzip")
+    ok(fs("rename", "old/data/stuff/n.txt", name="m.txt") == 200 and fs("delete", "old/data/stuff") == 200 and not (H / "old/data/stuff").exists() and list((H / "abyssconsole-trash").glob("files-*/stuff/m.txt")), "files: rename, delete goes to trash")
+    (H / "state/old").write_text("active")
+    ok(fs("delete", "old/data/world") == 409 and fs("mkdir", "old/data", name="world_x") == 409, "files: world is safe while running")
+    (H / "state/old").write_text("inactive")
+    ok("temp" in call("/api/system")[1], "laptop sensors")
+
     # statistics and the optional Discord link
     s, st = call("/api/servers/old/statistics?days=7")
     w = st["world"]

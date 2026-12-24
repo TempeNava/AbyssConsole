@@ -23,7 +23,10 @@ export function mount(el, ctx) {
     const used = sys.mem_total - sys.mem_available;
     clear(system).append(row('Memory', used, sys.mem_total, `${bytes(used)} of ${bytes(sys.mem_total)}`),
       row('Disk', sys.disk_total - sys.disk_free, sys.disk_total, `${bytes(sys.disk_free)} free`),
-      h('div', { class: 'dim small' }, `Load ${sys.load.toFixed(2)} on ${sys.cores} cores`));
+      h('div', { class: 'dim small' }, `Load ${sys.load.toFixed(2)} on ${sys.cores} cores`),
+      sys.temp != null && h('div', { class: 'dim small' }, `Temperature ${sys.temp} °C`),
+      sys.battery && h('div', { class: 'small', style: sys.battery.status === 'Discharging' ? 'color:var(--red)' : 'color:var(--dim)' },
+        `Battery ${sys.battery.percent}%${sys.battery.status === 'Discharging' ? ', running on battery: check the charger' : `, ${sys.battery.status.toLowerCase()}`}`));
     timer = setTimeout(draw, 5000);
   }
   draw();

@@ -75,6 +75,25 @@ def server_overview(server):
     return info
 
 
+def _sensors(root=Path("/sys/class")):
+    """Battery and hottest temperature, when the laptop reports them."""
+    found = {"battery": None, "temp": None}
+    for bat in sorted((root / "power_supply").glob("BAT*")):
+        try:
+            found["battery"] = {"percent": int((bat / "capacity").read_text()), "status": (bat / "status").read_text().strip()}
+            break
+        except (OSError, ValueError):
+            pass
+    temps = []
+    for zone in (root / "thermal").glob("thermal_zone*/temp"):
+        try:
+            temps.append(int(zone.read_text()) // 1000)
+        except (OSError, ValueError):
+            pass
+    found["temp"] = max((t for t in temps if 0 < t < 150), default=None)
+    return found
+
+
 def system():
     memory = {}
     try:
@@ -87,4 +106,4 @@ def system():
     return {"mem_total": memory.get("MemTotal", 0), "mem_available": memory.get("MemAvailable", 0),
             "swap_total": memory.get("SwapTotal", 0), "swap_free": memory.get("SwapFree", 0),
             "disk_total": disk.total, "disk_free": disk.free, "load": os.getloadavg()[0], "cores": os.cpu_count() or 1,
-            "ip": tailscale_ip()}
+            "ip": tailscale_ip(), **_sensors()}

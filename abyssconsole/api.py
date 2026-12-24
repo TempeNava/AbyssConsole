@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, files as fm, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -27,6 +27,7 @@ class Req:
 class FileResponse:
     path: Path
     name: str
+    temporary: bool = False  # delete once sent
 
 
 def route(method, path):
@@ -156,6 +157,30 @@ def public_get(req):
 @route("POST", "/api/public-settings")
 def public_save(req):
     public.save(req.body)
+    return {"ok": True}
+
+
+# ---------- file manager ----------
+
+@route("GET", "/api/fs")
+def fs_list(req):
+    return {"items": fm.listing(req.query.get("path", ""))}
+
+
+@route("GET", "/api/fs-text")
+def fs_text(req):
+    return {"text": fm.read(req.query.get("path", ""))}
+
+
+@route("GET", "/api/fs-download")
+def fs_download(req):
+    return FileResponse(*fm.archive(req.query.get("path", "")))
+
+
+@route("POST", "/api/fs")
+def fs_act(req):
+    b = req.body
+    fm.act(str(b.get("action", "")), str(b.get("path", "")), str(b.get("name", "")), b.get("text"))
     return {"ok": True}
 
 

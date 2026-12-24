@@ -8,6 +8,7 @@ import * as server from './views/server.js';
 import * as create from './views/create.js';
 import * as settings from './views/settings.js';
 import * as discord from './views/discord.js';
+import * as files from './views/files.js';
 
 const app = document.getElementById('app');
 const ctx = { servers: [], info: {}, refreshServers: null, go: (hash) => { location.hash = hash; } };
@@ -54,7 +55,7 @@ function drawRail() {
       h('div', { class: 'group' }, 'Servers'),
       ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, lamp(s.state), s.name, h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
       link('#/new', h('span', { 'aria-hidden': 'true' }, '+'), 'New server')),
-    h('footer', null, link('#/discord', 'Discord'), link('#/settings', 'Settings'),
+    h('footer', null, link('#/files', 'Files'), link('#/discord', 'Discord'), link('#/settings', 'Settings'),
       h('button', { class: 'btn quiet', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, 'Log out')));
 }
 
@@ -68,6 +69,7 @@ function route() {
   page.append(holder);
   if (view === 'server' && a) dispose = server.mount(holder, ctx, a, b || 'overview');
   else if (view === 'new') dispose = create.mount(holder, ctx);
+  else if (view === 'files') dispose = files.mount(holder, ctx, decodeURIComponent(a || ''));
   else if (view === 'discord') dispose = discord.mount(holder, ctx);
   else if (view === 'settings') dispose = settings.mount(holder, ctx);
   else dispose = dashboard.mount(holder, ctx);

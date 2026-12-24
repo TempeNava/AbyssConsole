@@ -17,10 +17,10 @@ export const get = (path) => call('GET', path);
 export const post = (path, body) => call('POST', path, body);
 
 // Upload with progress. `onProgress` gets 0..1.
-export function upload(file, kind, onProgress) {
+export function upload(file, kind, onProgress, path = '') {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open('POST', `/api/upload?kind=${kind}&name=${encodeURIComponent(file.name)}`);
+    request.open('POST', `/api/upload?kind=${kind}&name=${encodeURIComponent(file.name)}&path=${encodeURIComponent(path)}`);
     request.setRequestHeader('X-Panel', '1');
     request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     request.onload = () => {
