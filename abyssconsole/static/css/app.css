@@ -145,7 +145,7 @@ tr:hover td { background: color-mix(in srgb, var(--slab) 60%, transparent); }
 
 /* Login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-.login form { width: min(380px, 100%); }
+.login > div { width: min(380px, 100%); }
 .login .plate { margin-bottom: 20px; }
 
 /* Picker */

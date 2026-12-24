@@ -122,3 +122,6 @@ export function hm(seconds) {
   return h ? `${h.toLocaleString()} h ${m} min` : `${m} min`;
 }
 export const num = (n) => (n == null ? '-' : Number(n).toLocaleString());
+
+// True while text inside el is selected. Redrawing it then would drop the selection.
+export const selecting = (el) => !getSelection().isCollapsed && el.contains(getSelection().anchorNode);

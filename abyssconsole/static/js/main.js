@@ -75,6 +75,12 @@ function route() {
   window.scrollTo(0, 0);
 }
 
+// Ctrl+A inside a log or output box selects that box, not the whole page.
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a' || e.target.matches('input, textarea')) return;
+  const at = getSelection().anchorNode, box = (at?.nodeType === 1 ? at : at?.parentElement)?.closest('pre, .console');
+  if (box) { e.preventDefault(); getSelection().selectAllChildren(box); }
+});
 window.addEventListener('hashchange', route);
 window.addEventListener('logged-out', start);
 start();

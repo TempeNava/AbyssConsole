@@ -1,5 +1,6 @@
 import { post } from '../api.js';
 import { h } from '../ui.js';
+import { mountPublic } from '../components/public.js';
 
 export function mount(el, session, done) {
   const message = h('p', { class: 'hint', role: 'alert', style: 'color:var(--red);min-height:1.4em' });
@@ -14,6 +15,7 @@ export function mount(el, session, done) {
   session.setup
     ? [h('label', { class: 'field' }, h('span', null, 'Password'), password), message, h('button', { class: 'btn primary', style: 'width:100%' }, 'Log in')]
     : h('p', null, 'No password is set yet. On the laptop, run ', h('code', null, 'abyssconsole setup'), ' and then reload this page.'));
-  el.append(h('div', { class: 'login' }, form));
-  password.focus();
+  const shared = h('div', { class: 'stack' });
+  el.append(h('div', { class: 'login' }, h('div', { class: 'stack' }, shared, form)));
+  mountPublic(shared, (any) => any || password.focus()); // no phone keyboard over the server cards
 }

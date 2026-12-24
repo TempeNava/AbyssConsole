@@ -58,8 +58,9 @@ def from_zip(server, log, zip_path):
         if (stash / "config").is_dir():
             shutil.copytree(stash / "config", data / "config", dirs_exist_ok=True)
         if server.env.get("MODRINTH_PROJECTS"):  # the new pack may now include one of the extra mods
-            asked = server.env["MODRINTH_PROJECTS"].replace("?", "").split(",")
-            server.edit_env("MODRINTH_PROJECTS", ",".join(packs.addon_projects(data, asked)))
+            asked = server.env["MODRINTH_PROJECTS"].split(",")  # "name?" or "name?:version"
+            missing = packs.addon_projects(data, [a.split("?")[0] for a in asked])
+            server.edit_env("MODRINTH_PROJECTS", ",".join(a for a in asked if a.split("?")[0] + "?" in missing))
         found = packs.detect_forge(data)
         if found and server.kind == "FORGE":
             server.edit_env("VERSION", found[0])

@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, packs, players, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -148,6 +148,17 @@ def create(req):
     return {"ok": True, "name": ns.name}
 
 
+@route("GET", "/api/public-settings")
+def public_get(req):
+    return public.settings()
+
+
+@route("POST", "/api/public-settings")
+def public_save(req):
+    public.save(req.body)
+    return {"ok": True}
+
+
 # ---------- one server ----------
 
 @route("GET", "/api/servers/{name}")
@@ -179,6 +190,12 @@ def start(req):
 def stop(req):
     _idle(req.server)
     req.server.stop()
+    return {"ok": True}
+
+
+@route("POST", "/api/servers/{name}/kill")
+def kill(req):
+    req.server.force_stop()  # no busy check: this is the way out when a task hangs on stopping
     return {"ok": True}
 
 

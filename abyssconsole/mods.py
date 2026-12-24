@@ -50,7 +50,10 @@ def act(server, action, filename):
     path = server.data / "mods" / filename
     if action == "delete":
         path.unlink()
+        server.drop_download(filename.removesuffix(DISABLED))
     elif action == "toggle":
+        if not filename.endswith(DISABLED):
+            server.drop_download(filename)
         path.rename(path.with_name(filename.removesuffix(DISABLED) if filename.endswith(DISABLED) else filename + DISABLED))
     else:
         raise ApiError(400, "Unknown action.")

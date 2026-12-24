@@ -1,9 +1,14 @@
 import { post } from '../api.js';
-import { h, attempt, toast } from '../ui.js';
+import { h, attempt, toast, confirmBox } from '../ui.js';
 
 export function mount(el, data) {
   const name = data.name, result = h('pre', { class: 'console', style: 'height:auto;min-height:60px;max-height:240px' }, 'Output appears here.');
-  const run = (path, body, success) => attempt(async () => { const r = await post(`/api/servers/${name}/world/${path}`, body); result.textContent = r.output; }, success);
+  const run = (path, body, success) => attempt(async () => {
+    const r = await post(`/api/servers/${name}/world/${path}`, body);
+    result.textContent = r.output;
+    // Chunky asks for this before it cancels or replaces a task
+    if (path === 'chunky' && body.action !== 'confirm' && /chunky confirm/i.test(r.output) && await confirmBox('Chunky asks to confirm', r.output, 'Confirm')) await run(path, { action: 'confirm' });
+  }, success);
   const dim = h('select', null, [['minecraft:overworld', 'Overworld'], ['minecraft:the_nether', 'Nether'], ['minecraft:the_end', 'End']].map(([v, l]) => h('option', { value: v }, l)));
   const shape = h('select', null, h('option', { value: 'square' }, 'Square'), h('option', { value: 'circle' }, 'Circle'));
   const x = h('input', { type: 'number', value: 0 }), z = h('input', { type: 'number', value: 0 }), radius = h('input', { type: 'number', value: 3000, min: 16 });

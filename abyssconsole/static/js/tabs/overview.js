@@ -1,5 +1,5 @@
-import { get } from '../api.js';
-import { h, clear, bytes, duration, copyText, STATE_TEXT } from '../ui.js';
+import { get, post } from '../api.js';
+import { h, clear, bytes, duration, copyText, selecting, attempt, confirmBox, when, STATE_TEXT } from '../ui.js';
 
 export function mount(el, data) {
   const root = h('div');
@@ -7,19 +7,28 @@ export function mount(el, data) {
   const ledger = (rows) => h('div', { class: 'ledger' }, rows.filter(Boolean).map(([k, v]) => h('div', null, h('span', null, k), h('span', null, v))));
 
   const crash = h('div', { class: 'panel bad', style: 'margin-bottom:24px' });
-  let asked = false;
+  let asked = null; // the crash that is shown
   async function explain(name) {
-    asked = true;
-    crash.append(h('h3', null, 'The server crashed'), h('p', { class: 'dim' }, 'Reading the log...'));
+    clear(crash).append(h('h3', null, 'The server crashed'), h('p', { class: 'dim' }, 'Reading the log...'));
     const r = await get(`/api/servers/${name}/why`).catch(() => null);
-    clear(crash).append(h('h3', null, 'The server crashed'),
+    clear(crash).append(h('h3', null, asked > 0 ? `The server crashed, ${when(asked)}` : 'The server crashed'),
       h('p', null, r ? r.hint : 'Could not read the log. Check the Console tab.'),
       r?.lines.length > 0 && h('pre', { class: 'console', style: 'height:auto;max-height:260px' }, r.lines.join('\n')));
   }
 
+  const minutes = (s) => `${Math.max(1, Math.round(s / 60))} min`;
+  function progress({ elapsed, usual }) {
+    const parts = ['Starting.', elapsed != null && `Running for ${minutes(elapsed)}.`];
+    if (usual) parts.push(`Last start took about ${minutes(usual)}`, elapsed == null ? '.' : usual - elapsed > 30 ? `, so about ${minutes(usual - elapsed)} left.` : ', so it should be ready any moment.');
+    else parts.push('No earlier start to estimate from. Big modpacks take 5 minutes or more.');
+    return parts.filter(Boolean).join(' ').replace(/ ([.,])/g, '$1');
+  }
+
   function draw(d) {
-    if (d.state !== 'failed') { asked = false; clear(crash); }
-    else if (!asked) explain(d.name);
+    if (selecting(root)) return;
+    const crashed = d.state === 'failed' || (d.crashed_at && d.state !== 'active');
+    if (!crashed) { asked = null; clear(crash); }
+    else if (asked !== (d.crashed_at || 0)) { asked = d.crashed_at || 0; explain(d.name); }
     const up = d.state === 'active';
     const players = d.online ? `${d.online.count} of ${d.online.max}${d.online.names.length ? ': ' + d.online.names.join(', ') : ''}` : '-';
     const disk = d.disk || {};
@@ -30,7 +39,9 @@ export function mount(el, data) {
       d.note && h('div', { class: 'panel', style: 'margin-bottom:24px' }, h('p', { style: 'white-space:pre-wrap' }, d.note),
         h('button', { class: 'btn', onclick: () => copyText([d.address && `Server: ${d.address}`, d.note, d.map && `Map: ${d.map}`].filter(Boolean).join('\n')) }, 'Copy for friends')),
       d.busy && h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'A task is running on this server. See the task list in the corner.'),
-      d.state === 'failed' && crash,
+      crashed && crash,
+      d.starting && h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, progress(d.starting)),
+      d.state === 'deactivating' && h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'Stopping, not frozen: players get a 30 second warning, then the world is saved. Big modpacks can take a few minutes. Use Force close only if nothing changes for 5 minutes.'),
       h('div', { class: 'grid2', style: 'gap:36px' },
         h('div', { class: 'section' }, h('h2', null, 'Right now'), ledger([
           ['Status', STATE_TEXT[d.state] || d.state], up && ['Players', players], up && d.tps != null && ['Speed', `${d.tps} ticks per second (${d.mspt} ms per tick)`],

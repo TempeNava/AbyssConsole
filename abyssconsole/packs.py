@@ -73,3 +73,10 @@ def addon_projects(data, projects):
     have = {mod_token(j.name) for j in (data / "mods").glob("*.jar")}
     # "?" = skip the mod, do not fail the start, when it has no build for this Minecraft version
     return [p + "?" for p, tokens in ADDONS.values() if p in projects and not tokens & have]
+
+
+def fit_java(entry, java, minecraft=""):
+    """A MODRINTH_PROJECTS entry that runs on this Java. BlueMap after 5.3 needs Java 21 on Minecraft 1.20 to 1.20.4."""
+    if entry == "bluemap?" and java in ("java8", "java17") and (not minecraft or minecraft.startswith("1.20")):
+        return "bluemap?:5.3-forge-1.20"
+    return entry

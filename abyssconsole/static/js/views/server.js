@@ -36,10 +36,18 @@ export function mount(el, ctx, name, tab) {
     ctx.jobs.refresh(); setTimeout(() => { refresh(); ctx.refreshServers(); }, 800);
   }
 
+  async function forceClose() {
+    if (!await confirmBox(`Force close ${name}?`, 'The server is killed without saving. Changes since the last autosave are lost.', 'Force close', true)) return;
+    await attempt(() => post(`/api/servers/${name}/kill`), 'Server closed');
+    refresh(); ctx.refreshServers();
+  }
+
   function drawHeader() {
-    const state = data.state, up = state === 'active' || state === 'activating';
+    const state = data.state, up = state === 'active' || state === 'activating', stopping = state === 'deactivating';
+    const force = h('button', { class: 'btn danger', onclick: forceClose }, 'Force close');
     clear(header).append(h('h1', null, lamp(state), name, h('span', { class: 'dim', style: 'font-size:1rem;font-weight:400' }, STATE_TEXT[state] || state)),
-      up ? [h('button', { class: 'btn', onclick: () => power('restart') }, 'Restart'), h('button', { class: 'btn danger', onclick: () => power('stop') }, 'Stop')]
+      up ? [h('button', { class: 'btn', onclick: () => power('restart') }, 'Restart'), h('button', { class: 'btn danger', onclick: () => power('stop') }, 'Stop'), force]
+        : stopping ? [h('button', { class: 'btn', disabled: true }, 'Stopping...'), force]
         : h('button', { class: 'btn primary', onclick: () => power('start') }, state === 'failed' ? 'Start again' : 'Start'));
   }
 

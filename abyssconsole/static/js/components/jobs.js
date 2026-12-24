@@ -1,6 +1,6 @@
 // The task tray: long jobs (backups, downloads, creating servers) report here.
 import { get } from '../api.js';
-import { h, clear } from '../ui.js';
+import { h, clear, selecting } from '../ui.js';
 
 export function mountJobs(onFinished) {
   const tray = h('div', { class: 'tray' });
@@ -20,7 +20,7 @@ export function mountJobs(onFinished) {
     if (finished) onFinished();
     const visible = jobs.filter((j) => !dismissed.has(j.id) && (j.state === 'running' || Date.now() / 1000 - j.t < 600));
     const open = new Set([...tray.querySelectorAll('details[open]')].map((d) => d.dataset.id));
-    clear(tray).append(...visible.map((job) => {
+    if (!selecting(tray)) clear(tray).append(...visible.map((job) => {
       const node = h('details', { class: `job ${job.state}`, 'data-id': job.id, open: open.has(job.id) || (job.state === 'running' && visible.length === 1) },
         h('summary', null, h('span', { class: `lamp ${job.state === 'running' ? 'activating' : job.state === 'failed' ? 'failed' : 'active'}` }),
           h('b', null, job.title), h('span', { class: 'dim small' }, job.state === 'running' ? 'Working' : job.state === 'done' ? 'Done' : 'Failed'),

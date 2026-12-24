@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from . import config, quadlet
+from . import config, packs, quadlet
 from .util import NAME_RE, ApiError, ctl, sh, tailscale_ip
 
+COLOURS = re.compile(r"\x1b\[[0-9;]*m|§[0-9a-fk-or]")
 MANAGED = {"AUTO_CURSEFORGE": "CF_FILE_ID", "CURSEFORGE": "CF_FILE_ID", "MODRINTH": "MODRINTH_VERSION"}
 
 
@@ -20,6 +21,7 @@ class Server:
     game: Optional[int] = None  # host port that maps to Minecraft's 25565
     env: dict = field(default_factory=dict)
     boot: bool = False
+    java: str = ""  # image tag, for example "java17"
 
     @property
     def base(self):
@@ -55,7 +57,43 @@ class Server:
     def is_running(self):
         return self.state() in ("active", "activating")
 
+    def mc_version(self):
+        """From the Quadlet, or for CurseForge/Modrinth packs from what the container wrote after installing."""
+        if self.env.get("VERSION"):
+            return self.env["VERSION"]
+        for f in self.data.glob(".install-*.env"):
+            if m := re.search(r'^(?:export )?VERSION="?([\d.]+)', f.read_text(errors="replace"), re.M):
+                return m[1]
+        return ""
+
+    def repair(self):
+        """Fix an extra mod that was requested in a version this Java cannot run."""
+        old = self.env.get("MODRINTH_PROJECTS", "")
+        new = ",".join(packs.fit_java(e, self.java, self.mc_version()) for e in old.split(",")) if old else ""
+        if new != old:
+            self.edit_env("MODRINTH_PROJECTS", new)
+            self.env["MODRINTH_PROJECTS"] = new
+            ctl("daemon-reload")
+
+    def drop_download(self, jar_name):
+        """Stop the container from downloading this mod again after it was deleted or switched off."""
+        old = self.env.get("MODRINTH_PROJECTS", "")
+        token = packs.mod_token(jar_name)
+        gone = {project for project, tokens in packs.ADDONS.values() if token in tokens}
+        new = ",".join(e for e in old.split(",") if e.split("?")[0] not in gone)
+        if new != old:
+            self.edit_env("MODRINTH_PROJECTS", new)
+            ctl("daemon-reload")
+
+    def force_stop(self):
+        """For a server that hangs: kill the container. Anything not yet saved is lost."""
+        ctl("stop", "--no-block", self.name)  # first, so systemd does not restart it
+        sh("podman", "kill", self.cname, timeout=30)
+        ctl("stop", self.name, timeout=60)
+        ctl("reset-failed", self.name)
+
     def start(self):
+        self.repair()
         ctl("reset-failed", self.name)
         ctl("start", "--no-block", self.name)
 
@@ -63,6 +101,7 @@ class Server:
         ctl("stop", "--no-block", self.name)
 
     def restart(self):
+        self.repair()
         ctl("restart", "--no-block", self.name)
 
     def stop_and_wait(self, log=print):
@@ -77,7 +116,8 @@ class Server:
 
     # --- talking to the game ---
     def rcon(self, command, timeout=20):
-        return sh("podman", "exec", self.cname, "rcon-cli", command, timeout=timeout)
+        code, out = sh("podman", "exec", self.cname, "rcon-cli", command, timeout=timeout)
+        return code, COLOURS.sub("", out).strip()
 
     # --- files ---
     def edit_env(self, key, value, create=True):
@@ -114,6 +154,7 @@ def _load(path):
              for p, proto in re.findall(r"^PublishPort=(?:[\d.]+:)?(\d+):\d+(/udp|/tcp)?", text, re.M)]
     return Server(name=path.stem, file=path, data=data, cname=container[1] if container else "systemd-" + path.stem,
                   ports=ports, game=int(game[1]) if game else None, env=quadlet.parse_env(text),
+                  java=m[1] if (m := re.search(r"^Image=\S+minecraft-server:(java\d+)", text, re.M)) else "",
                   boot=bool(re.search(r"^WantedBy=", text, re.M)))
 
 

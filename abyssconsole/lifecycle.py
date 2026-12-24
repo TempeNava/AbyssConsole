@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from . import config, packs, quadlet, schedule, servers
+from . import config, packs, public, quadlet, schedule, servers
 from .util import NAME_RE, TIME_RE, ApiError, ctl, tailscale_ip
 
 
@@ -95,7 +95,7 @@ def create(ns, log):
             packs.add_mods(data, ns.mods, log)
         if ns.world:
             packs.put_world(data, ns.world, log)
-        _addons(ns, data, env)
+        _addons(ns, data, env, image)
         # written here because a pack can ship eula=false, which the container never overwrites
         (data / "eula.txt").write_text("eula=true\n")
         ports = [(ns.port, 25565, False)]
@@ -123,7 +123,7 @@ def create(ns, log):
         raise
 
 
-def _addons(ns, data, env):
+def _addons(ns, data, env, image):
     """Have the container download the ticked extra mods from Modrinth."""
     wanted = [packs.ADDONS[k][0] for k in packs.ADDONS if getattr(ns, k)]
     if ns.mode == "zip":
@@ -135,6 +135,7 @@ def _addons(ns, data, env):
         elif wanted:
             names = {"bluemap": "bluemap", "simple-voice-chat": "voicechat", "chunky": "chunky-"}  # matched ignoring case
             env["MODRINTH_EXCLUDE_FILES"] = ",".join(names[p] for p in wanted)
+    projects = [packs.fit_java(p, image, env.get("VERSION", "")) for p in projects]
     if projects:
         env.update(MODRINTH_PROJECTS=",".join(projects), MODRINTH_DOWNLOAD_DEPENDENCIES="required")
     config_file = data / "config/bluemap/core.conf"
@@ -164,6 +165,7 @@ def delete(server, log, permanent):
     if server.base.parent != config.HOME or server.base == config.HOME:
         raise RuntimeError("Only servers stored directly in your home folder can be deleted here.")
     server.stop_and_wait(log)
+    public.forget(server.name)
     schedule.remove(server)
     server.file.unlink(missing_ok=True)
     ctl("daemon-reload")

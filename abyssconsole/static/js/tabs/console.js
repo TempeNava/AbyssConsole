@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { h, clear, attempt } from '../ui.js';
+import { h, clear, attempt, selecting } from '../ui.js';
 
 const kind = (line) => /\/(ERROR|FATAL)\]|Exception/.test(line) ? 'err' : /\/WARN\]/.test(line) ? 'warn' : /<[^>]+>|\[Server\]/.test(line) ? 'chat' : '';
 
@@ -18,9 +18,7 @@ export function mount(el, data) {
       if (!sourcesLoaded || r.sources.length !== source.options.length) {
         const chosen = source.value; clear(source).append(...r.sources.map((s) => h('option', { value: s.key }, s.label))); source.value = chosen; sourcesLoaded = true;
       }
-      const picked = window.getSelection();
-      const selecting = !picked.isCollapsed && out.contains(picked.anchorNode); // redrawing would drop the selection
-      if (r.text !== shownText && !selecting) {
+      if (r.text !== shownText && !selecting(out)) {
       shownText = r.text;
       const stuck = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
       clear(out).append(...r.text.split('\n').map((l) => h('div', { class: kind(l) }, l || ' ')));
@@ -39,9 +37,6 @@ export function mount(el, data) {
     if (r?.output) out.append(h('div', { class: 'chat' }, `> ${text}`), ...r.output.split('\n').map((l) => h('div', null, l)));
     out.scrollTop = out.scrollHeight;
   }
-  out.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); window.getSelection().selectAllChildren(out); }
-  });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') send();
     else if (e.key === 'ArrowUp' && at > 0) { input.value = history[--at]; e.preventDefault(); }

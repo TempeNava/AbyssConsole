@@ -5,7 +5,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import config, players
+from . import config, logs, players
 from .util import sh, tailscale_ip
 
 _cache = {}
@@ -65,6 +65,11 @@ def server_overview(server):
     ip = tailscale_ip()
     info = {"state": state, "address": server.address(), "game": server.game, "note": server.info(), "disk": _disk(server),
             "map": f"http://{ip}:8100" if (8100, "tcp") in server.ports and ip else ""}
+    crash = logs.last_crash(server)
+    info["crashed_at"] = int(crash[0]) if crash else None
+    if state == "activating":
+        info["starting"] = {"elapsed": _uptime(server) if server.state() == "active" else None,
+                            "usual": _cached(("usual", server.name), 600, lambda: logs.usual_start(server))}
     if state == "active":
         info.update(_live(server))
     return info

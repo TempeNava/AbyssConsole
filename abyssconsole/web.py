@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlparse
 
-from . import api, config
+from . import api, config, public
 from .util import ApiError, is_safe_filename
 
 STATIC = Path(__file__).parent / "static"
@@ -73,6 +73,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"auth": self.logged_in(), "setup": config.has_password()})
             if url.path == "/api/login" and method == "POST":
                 return self.login()
+            if url.path == "/api/public" and method == "GET":  # no password: only what the owner shared
+                return self.send_json(public.view())
+            if url.path == "/api/public/start" and method == "POST":
+                public.start(str(self.read_json().get("name", "")))
+                return self.send_json({"ok": True})
             if not self.logged_in():
                 raise ApiError(401, "Please log in.")
             if url.path == "/api/logout" and method == "POST":

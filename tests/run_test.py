@@ -125,7 +125,7 @@ try:
     ok(call("/api/upload?kind=zip&name=..%2Fup.zip", raw=b"x")[0] == 400, "upload name traversal refused")
     s, _ = call("/api/servers", {"name": "fresh", "mode": "zip", "file": "pack.zip", "memory": 4, "port": 25565, "eula": True}); ok(s == 200, "create accepted")
     ok(jobs_done()["state"] == "done" and (Q / "fresh.container").exists(), "server created with a Quadlet")
-    ok((H / "fresh/data/eula.txt").read_text() == "eula=true\n" and "MODRINTH_PROJECTS=bluemap?,simple-voice-chat?,chunky?" in (Q / "fresh.container").read_text(), "EULA written and extra mods requested")
+    ok((H / "fresh/data/eula.txt").read_text() == "eula=true\n" and "MODRINTH_PROJECTS=bluemap?:5.3-forge-1.20,simple-voice-chat?,chunky?" in (Q / "fresh.container").read_text(), "EULA written and extra mods requested")
     cfg = "/api/servers/old/configs"
     (H / "old/data/config").mkdir(exist_ok=True); (H / "old/data/config/m.toml").write_text("a = 1\n")
     (H / "old/data/config/out.txt").symlink_to(H / ".config/abyssconsole/config.json")
@@ -164,6 +164,37 @@ try:
     plus = "spy_glass-1.5+mc1.20[forge].jar"; (H / "old/data/mods" / plus).write_text("j")
     ok(call("/api/servers/old/mods", {"action": "toggle", "file": plus})[0] == 200 and call("/api/servers/old/mods", {"action": "delete", "file": plus + ".disabled"})[0] == 200, "mod with + in its name toggles and deletes")
     call("/api/servers/old/options", {"info": "ModPack: X\nver 1"}); ok(call("/api/servers/old")[1]["note"] == "ModPack: X\nver 1", "info for players saved and shown")
+
+    q = Q / "fresh2.container"; (H / "fresh2/data/mods").mkdir(parents=True); (H / "fresh2/data/mods/bluemap-5.12-mc1.20-6-forge.jar").write_text("j")
+    q.write_text('[Container]\nContainerName=fresh2\nImage=docker.io/itzg/minecraft-server:java17\nPublishPort=25565:25565\nVolume=%h/fresh2/data:/data:Z\nEnvironment="VERSION=1.20.1"\nEnvironment="MODRINTH_PROJECTS=bluemap?,chunky?"\n')
+    call("/api/servers/old/stop", {}); call("/api/servers/fresh2/start", {"stop_others": True}); time.sleep(0.5)
+    ok("bluemap?:5.3-forge-1.20,chunky?" in q.read_text(), "old BlueMap request repaired on start")
+    call("/api/servers/fresh2/mods", {"action": "delete", "file": "bluemap-5.12-mc1.20-6-forge.jar"})
+    ok('MODRINTH_PROJECTS=chunky?"' in q.read_text(), "deleted mod is not downloaded again")
+    ok(call("/api/servers/fresh2/kill", {})[0] == 200 and call("/api/servers/fresh2")[1]["state"] == "inactive", "force close")
+    (H / "fresh2/data/crash-reports").mkdir(); (H / "fresh2/data/crash-reports/c.txt").write_text("-- MOD bluemap --\n Failure message: x\n java.lang.UnsupportedClassVersionError: y\n\tat z.Exception\n")
+    w = call("/api/servers/fresh2/why")[1]; ok("newer Java" in w["hint"] and len(w["lines"]) == 2 and call("/api/servers/fresh2")[1]["crashed_at"], "crash report read")
+    (H / "fresh2/data/logs").mkdir(); (H / "fresh2/data/logs/latest.log").write_text("[10:00:00] go\n[10:03:20] [x]: Done (9.1s)! For help, type \"help\"\n\x1b[0mhi\n")
+    ok(call("/api/servers/fresh2/logs")[1]["text"].endswith("\nhi\n"), "colour codes removed")
+    from_logs = subprocess.run([sys.executable, "-c", "from abyssconsole import logs, servers; print(logs.usual_start(servers.get('fresh2')))"], env=env, capture_output=True, text=True, cwd=ROOT).stdout
+    ok(from_logs.strip() == "200", "start time estimated from the log")
+    q.unlink()
+
+    anon = urllib.request.build_opener()
+    pub = lambda path, body=None: call(path, body, opener=anon)
+    ok(pub("/api/public")[1] == [] and pub("/api/public-settings")[0] == 401, "public page shares nothing by default")
+    ok(pub("/api/public/start", {"name": "old"})[0] == 403, "visitor cannot start an unshared server")
+    call("/api/public-settings", {"shared": {"old": ["status", "start", "bogus"], "nope": ["status"]}})
+    call("/api/servers/old/stop", {}); time.sleep(5.5)
+    ok(pub("/api/public")[1] == [{"name": "old", "state": "inactive", "can_start": True}], "visitor sees only ticked things")
+    ok(pub("/api/public/start", {"name": "old"})[0] == 200 and call("/api/servers/old")[1]["state"] == "active", "visitor starts a shared server")
+    ok(pub("/api/public/start", {"name": "old"})[0] == 409, "no second start")
+    with zipfile.ZipFile(H / "old/data/mods/adv.jar", "w") as z:
+        z.writestr("data/create/advancements/shown.json", '{"display": {}}'); z.writestr("data/create/advancements/hidden.json", "{}")
+    (H / "old/data/world/advancements/u-2.json").write_text(json.dumps({"create:shown": {"done": True}, "create:hidden": {"done": True}}))
+    board = call("/api/servers/old/statistics")[1]["world"]["players"]
+    ok([p["advancements"] for p in board] == [1, 1], "only advancements the game shows are counted")
+    (H / "old/data/mods/adv.jar").unlink()
 
     # statistics and the optional Discord link
     s, st = call("/api/servers/old/statistics?days=7")
