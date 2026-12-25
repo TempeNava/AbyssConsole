@@ -95,6 +95,12 @@ try:
     ok(call("/api/login", {"password": "correct horse"})[0] == 200, "login works")
     ok(call("/api/servers/old/stop", raw=b"{}", headers={"X-Panel": ""})[0] == 403, "POST without X-Panel gives 403")
     ok(call("/api/session")[1]["auth"] is True, "session is logged in")
+    other = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+    ok(call("/api/login", {"password": "correct horse"}, opener=other)[0] == 200, "second device logs in")
+    pw = lambda old, new: call("/api/password", {"old": old, "new": new})[0]
+    ok(pw("nope", "new password 1") == 403 and pw("correct horse", "short") == 400 and pw("correct horse", "new password 1") == 200, "password change checks the old one and the length")
+    ok(call("/api/session")[1]["auth"] is True and call("/api/session", opener=other)[1]["auth"] is False, "other devices are logged out, this one stays")
+    ok(pw("new password 1", "correct horse") == 200, "password changed back")
     s, lst = call("/api/servers"); ok(s == 200 and lst[0]["name"] == "old" and lst[0]["address"] == "100.1.2.3:25565", "server listed with join address")
     call("/api/servers/old/start", {}); s, o = call("/api/servers/old")
     ok(o["state"] == "active" and o["online"]["names"] == ["Alice", "Bob"] and o["tps"] == 20.0 and o["usage"]["memory"] == "2.1GiB", "overview: state, players, tps, memory")
@@ -127,6 +133,14 @@ try:
     s, _ = call("/api/servers", {"name": "fresh", "mode": "zip", "file": "pack.zip", "memory": 4, "port": 25565, "eula": True}); ok(s == 200, "create accepted")
     ok(jobs_done()["state"] == "done" and (Q / "fresh.container").exists(), "server created with a Quadlet")
     ok((H / "fresh/data/eula.txt").read_text() == "eula=true\n" and "MODRINTH_PROJECTS=bluemap?:5.3-forge-1.20,simple-voice-chat?,chunky?" in (Q / "fresh.container").read_text(), "EULA written and extra mods requested")
+    sys.path.insert(0, str(ROOT)); from abyssconsole import world
+    class Unloaded:  # a server whose BlueMap never loaded
+        data = D / "bm"; sent = []
+        def rcon(self, c): self.sent.append(c); return 0, "Incorrect argument for command\nbluemap start<--[HERE]" if c != "bluemap reload" else "ok"
+    (D / "bm/config/bluemap").mkdir(parents=True); (D / "bm/config/bluemap/core.conf").write_text("# x\naccept-download: false\n")
+    ok("now allowed" in world.bluemap(Unloaded(), "start") and "accept-download: true" in (D / "bm/config/bluemap/core.conf").read_text() and Unloaded.sent[-1] == "bluemap reload", "BlueMap download accepted and reloaded")
+    (D / "bm/logs").mkdir(); (D / "bm/logs/latest.log").write_text("x\n[BlueMap] Port 8100 is in use\n")
+    ok("Port 8100" in world.bluemap(Unloaded(), "start"), "why BlueMap did not load is shown")
     cfg = "/api/servers/old/configs"
     (H / "old/data/config").mkdir(exist_ok=True); (H / "old/data/config/m.toml").write_text("a = 1\n")
     (H / "old/data/config/out.txt").symlink_to(H / ".config/abyssconsole/config.json")
@@ -248,6 +262,30 @@ try:
     ok(inv(action="set", path=items[0]["path"], id="minecraft:bread", count=1) == 409, "no edits while the player is online")
     ok(inv(action="add", file="backpacks", path=["data"], id="apple") == 409, "no backpack edits while running")
     (H / "state/old").write_text("inactive")
+
+    # drag and drop, split, sort, undo
+    dat.write_bytes(nbt.dumps(player))
+    (H / "old/data/world/data/sophisticatedbackpacks.dat").write_bytes(nbt.dumps(sacks))
+    view = lambda: call(f"/api/servers/old/inventory?uuid={U1}")[1]
+    at = lambda title_i=0: {i["slot"]: i for i in view()["sections"][title_i]["items"]}
+    def move(src, slot, path=["Inventory"], file="player"):
+        return inv(action="move", file=src["file"], path=src["path"], id=src["id"], to={"file": file, "path": path, "slot": slot})
+    ok(move(at()[0], 100) == 200 and at()[100]["id"] == "minecraft:bread" and 0 not in at(), "drag to an empty (armor) slot")
+    ok(move(at()[100], 10) == 200 and at()[10]["id"] == "minecraft:bread" and at()[100]["id"] == "minecraft:shulker_box", "drag onto another item swaps them")
+    ok(inv(action="split", path=at()[10]["path"], id="minecraft:bread", count=2) == 200 and at()[0]["count"] == 2 and at()[10]["count"] == 3, "split a stack")
+    ok(move(at()[0], 10) == 200 and at()[10]["count"] == 5 and 0 not in at(), "same items merge")
+    box = at()[100]
+    ok(move(box, 0, box["inside"][0]["path"]) == 409, "a container cannot go into itself")
+    pack = at()[9]["inside"][0]
+    ok(move(at()[10], 0, pack["path"], "backpacks") == 200 and at()[9]["inside"][0]["items"][0]["id"] == "minecraft:bread" and at()[10]["id"] == "minecraft:diamond", "swap between inventory and backpack")
+    ok(view()["undo"] is True and inv(action="undo") == 200 and at()[10]["id"] == "minecraft:bread" and at()[9]["inside"][0]["items"][0]["id"] == "minecraft:diamond", "undo restores both files")
+    ok(inv(action="undo") == 409, "only one step of undo")
+    ok(inv(action="duplicate", path=at()[9]["path"], id="sophisticatedbackpacks:backpack") == 409, "backpacks are not copied")
+    ok(inv(action="duplicate", path=at()[10]["path"], id="minecraft:bread") == 200 and at()[0]["count"] == 5, "duplicate a stack")
+    ok(inv(action="add", path=["Inventory"], slot=103, id="iron_helmet") == 200 and inv(action="add", path=["Inventory"], slot=103, id="apple") == 409 and inv(action="add", path=["Inventory"], slot=500, id="apple") == 409, "add into a chosen slot")
+    ok(inv(action="sort", path=["Inventory"]) == 200 and at()[9]["id"] == "minecraft:bread" and at()[0]["id"] == "minecraft:bread", "sort leaves the hotbar alone")
+    dat.write_bytes(nbt.dumps(player))
+    ok(view()["undo"] is False and inv(action="undo") == 409, "no undo after the game saved")
 
     (H / "old/data/usercache.json").write_text(cache)
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")

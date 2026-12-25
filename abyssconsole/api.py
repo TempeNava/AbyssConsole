@@ -337,6 +337,11 @@ def item_icons(req):
     return icons.icons(req.server, [i for i in req.query.get("ids", "").split(",") if i])
 
 
+@route("GET", "/api/servers/{name}/items")
+def item_list(req):
+    return {"items": icons.item_ids(req.server)}
+
+
 @route("POST", "/api/servers/{name}/inventory")
 def inventory_change(req):
     inventory.change(req.server, str(req.body.get("uuid", "")), req.body)

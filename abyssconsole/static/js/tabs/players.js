@@ -20,12 +20,17 @@ export function mount(el, data) {
     let d;
     try { d = await get(`/api/servers/${name}/players`); } catch { return; }
     if (!alive) return;
-    const typing = root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    const typing = root.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
     if (!typing) clear(root).append(
       h('div', { class: 'section' }, h('h2', null, 'Online now'),
         !d.running ? h('p', { class: 'dim' }, 'Start the server to see who is online.') :
           d.online?.names.length ? h('table', null, h('tbody', null, d.online.names.map((n) => h('tr', null, h('td', null, n),
             h('td', { class: 'num' }, h('div', { class: 'row end' },
+              h('select', { 'aria-label': `Game mode of ${n}`, style: 'width:auto', onchange: (e) => { const mode = e.target.value; e.target.value = ''; e.target.blur(); if (mode) act(mode, n, '', `${n} is now in ${mode}`); } },
+                h('option', { value: '' }, 'Game mode'), ['survival', 'creative', 'spectator'].map((m) => h('option', { value: m }, m))),
+              h('button', { class: 'btn small', onclick: () => act('heal', n, '', `${n} healed`) }, 'Heal'),
+              h('button', { class: 'btn small', onclick: () => act('feed', n, '', `${n} fed`) }, 'Feed'),
+              h('button', { class: 'btn small', onclick: async () => { const r = await promptBox(`Message ${n}`, 'Only they see it', '', 'Send'); if (r?.trim()) act('message', n, r, 'Sent'); } }, 'Message'),
               h('button', { class: 'btn small', onclick: async () => { const r = await promptBox(`Kick ${n}`, 'Reason (optional)', '', 'Kick'); if (r !== null) act('kick', n, r, `${n} kicked`); } }, 'Kick'),
               h('button', { class: 'btn small danger', onclick: async () => { if (await confirmBox(`Ban ${n}?`, 'They cannot join until you unban them below.', 'Ban', true)) act('ban', n, '', `${n} banned`); } }, 'Ban')))))))
             : h('p', { class: 'dim' }, 'Nobody is online.')),

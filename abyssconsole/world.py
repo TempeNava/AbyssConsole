@@ -37,4 +37,24 @@ def chunky(server, body):
 def bluemap(server, action):
     if action not in BLUEMAP_ACTIONS:
         raise ApiError(400, "Unknown action.")
-    return _run(server, [f"bluemap {action}"])
+    out = _run(server, [f"bluemap {action}"])
+    # BlueMap only has these commands once it has loaded, so the game calls them wrong until then
+    if "Incorrect argument for command" in out or "Unknown or incomplete command" in out:
+        return _why_not_loaded(server)
+    return out
+
+
+def _why_not_loaded(server):
+    conf = server.data / "config/bluemap/core.conf"
+    text = conf.read_text(errors="replace") if conf.is_file() else ""
+    fixed, changed = re.subn(r"(?m)^(\s*accept-download\s*[:=]\s*)false\b", r"\1true", text)
+    if changed:
+        conf.write_text(fixed)
+        _run(server, ["bluemap reload"])
+        return ("BlueMap had not loaded because it was not allowed to download Minecraft's textures from Mojang.\n"
+                "That is now allowed and BlueMap is reloading. Wait a minute, then press the button again.")
+    log = server.data / "logs/latest.log"
+    lines = [l for l in log.read_text(errors="replace").splitlines() if "bluemap" in l.lower()] if log.is_file() else []
+    if not lines:
+        return "BlueMap is not running on this server. Check that it is switched on under Options, then restart the server."
+    return "BlueMap has not loaded. It may still be starting. Its last messages:\n" + "\n".join(lines[-12:])

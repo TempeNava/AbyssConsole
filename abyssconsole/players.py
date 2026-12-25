@@ -15,6 +15,12 @@ ACTIONS = {
     "kick": "kick {name} {reason}",
     "ban": "ban {name} {reason}",
     "pardon": "pardon {name}",
+    "survival": "gamemode survival {name}",
+    "creative": "gamemode creative {name}",
+    "spectator": "gamemode spectator {name}",
+    "heal": "effect give {name} minecraft:instant_health 1 10",
+    "feed": "effect give {name} minecraft:saturation 1 10",
+    "message": "tell {name} {reason}",
 }
 
 

@@ -22,6 +22,19 @@ export function mount(el, ctx) {
         shared: Object.fromEntries(boxes.map(([name, rows]) => [name, rows.filter(([, , box]) => box.checked).map(([key]) => key)])) }), 'Public page saved') }, 'Save public page')));
   });
 
+  const pw = (label, auto) => h('input', { type: 'password', autocomplete: auto, 'aria-label': label });
+  const old = pw('Current password', 'current-password'), next = pw('New password', 'new-password'), again = pw('New password again', 'new-password');
+  const password = h('form', { class: 'panel stack', onsubmit: (e) => {
+    e.preventDefault();
+    attempt(async () => {
+      if (next.value !== again.value) throw new Error('The two new passwords are not the same.');
+      await post('/api/password', { old: old.value, new: next.value });
+      password.reset();
+    }, 'Password changed. Other devices are logged out.');
+  } }, h('h3', null, 'Change password'),
+  [['Current password', old], ['New password (at least 8 characters)', next], ['New password again', again]].map(([label, input]) => h('label', { class: 'field' }, h('span', null, label), input)),
+  h('div', null, h('button', { class: 'btn primary', type: 'submit' }, 'Change password')));
+
   el.append(h('div', { class: 'head' }, h('h1', null, 'Settings')),
     h('div', { class: 'stack', style: 'max-width:560px' },
       h('label', { class: 'field' }, h('span', null, 'Theme'), theme),
@@ -34,8 +47,9 @@ export function mount(el, ctx) {
         key.value = '';
         ctx.info = await (await fetch('/api/info')).json();
       }, 'Settings saved') }, 'Save')),
+      password,
       sharing,
       h('div', { class: 'panel' }, h('h3', null, `AbyssConsole ${ctx.info.version}`),
-        h('p', { class: 'dim small', style: 'margin-top:6px' }, 'Update with ', h('code', null, 'abyssconsole self-update'), ' and change the password with ', h('code', null, 'abyssconsole passwd'), ' in a terminal on the laptop.'),
+        h('p', { class: 'dim small', style: 'margin-top:6px' }, 'Update with ', h('code', null, 'abyssconsole self-update'), ' in a terminal on the laptop. Forgot the password? Run ', h('code', null, 'abyssconsole passwd'), ' there.'),
         h('p', { class: 'dim small' }, 'Uploads and downloads go to ', h('code', null, ctx.info.downloads), '.'))));
 }

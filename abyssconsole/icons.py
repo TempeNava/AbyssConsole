@@ -104,6 +104,21 @@ class _Assets:
         return {"flat": flat} if flat else None
 
 
+def item_ids(server):
+    """Every item the game and the mods have a model for, for the "add item" suggestions."""
+    jars = list((server.data / "mods").glob("*.jar"))
+    try:
+        jars.append(_client_jar(_version(server)))
+    except (OSError, ValueError, KeyError):
+        pass  # mod items are still listed
+    found = set()
+    for jar in jars:
+        for name in _assets_in(str(jar), jar.stat().st_mtime):
+            if m := re.fullmatch(r"assets/([^/]+)/models/item/([^/]+)\.json", name):
+                found.add(f"{m[1]}:{m[2]}")
+    return sorted(found)
+
+
 def icons(server, ids):
     problem, jars = None, []
     try:

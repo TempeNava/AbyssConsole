@@ -86,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(401, "Please log in.")
             if url.path == "/api/logout" and method == "POST":
                 return self.send_json({"ok": True}, cookie="mcp=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict")
+            if url.path == "/api/password" and method == "POST":
+                return self.password()
             if url.path == "/api/upload" and method == "POST":
                 return self.upload(query)
             body = self.read_json() if method == "POST" else {}
@@ -115,6 +117,21 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(401, "Wrong password.")
         cookie = f"mcp={make_token()}; Max-Age={SESSION_DAYS * 86400}; Path=/; HttpOnly; SameSite=Strict"
         self.send_json({"ok": True}, cookie=cookie)
+
+    def password(self):
+        client = self.client_address[0]
+        if _locked(client):
+            raise ApiError(429, "Too many wrong passwords. Try again in a few minutes.")
+        body = self.read_json()
+        if not config.check_password(str(body.get("old", ""))):
+            _failures.setdefault(client, []).append(time.time())
+            raise ApiError(403, "The current password is wrong.")
+        new = str(body.get("new", ""))
+        if len(new) < 8:
+            raise ApiError(400, "The new password needs at least 8 characters.")
+        config.set_password(new)
+        config.save(secret="")  # signs out every other device
+        self.send_json({"ok": True}, cookie=f"mcp={make_token()}; Max-Age={SESSION_DAYS * 86400}; Path=/; HttpOnly; SameSite=Strict")
 
     # ----- reading the request -----
     def read_json(self):
