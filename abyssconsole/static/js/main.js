@@ -36,7 +36,7 @@ function stopApp() {
 function buildShell() {
   rail = h('aside', { class: 'rail' });
   main = h('main', { class: 'main', id: 'main' });
-  clear(app).append(h('div', { class: 'shell' }, rail, main));
+  clear(app).append(h('div', { class: 'shell' }, rail, main, h('div', { class: 'scrim', onclick: () => rail.classList.remove('open') })));
   ctx.refreshServers = async () => {
     const mine = epoch;
     try { ctx.servers = await get('/api/servers'); } catch { return; }
@@ -46,6 +46,8 @@ function buildShell() {
   poll();
 }
 
+const icon = (name) => h('span', { class: `ico ${name}`, 'aria-hidden': 'true' });
+
 function drawRail() {
   const here = location.hash;
   const link = (hash, ...kids) => h('a', { class: 'item', href: hash, 'aria-current': here === hash || here.startsWith(hash + '/') ? 'page' : null, onclick: () => rail.classList.remove('open') }, ...kids);
@@ -54,9 +56,9 @@ function drawRail() {
     h('nav', null,
       h('div', { class: 'group' }, 'Servers'),
       ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, lamp(s.state), s.name, h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
-      link('#/new', h('span', { 'aria-hidden': 'true' }, '+'), 'New server')),
-    h('footer', null, link('#/files', 'Files'), link('#/discord', 'Discord'), link('#/settings', 'Settings'),
-      h('button', { class: 'btn quiet', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, 'Log out')));
+      link('#/new', icon('new'), 'New server')),
+    h('footer', null, link('#/files', icon('files'), 'Files'), link('#/discord', icon('discord'), 'Discord'), link('#/settings', icon('settings'), 'Settings'),
+      h('button', { class: 'btn quiet', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, icon('logout'), 'Log out')));
 }
 
 function route() {
@@ -64,7 +66,7 @@ function route() {
   dispose?.(); dispose = null;
   const [, view, a, b] = location.hash.split('/');
   const page = clear(main);
-  page.append(h('button', { class: 'btn menu-button', 'aria-label': 'Menu', onclick: () => rail.classList.toggle('open'), style: 'margin-bottom:14px' }, 'Menu'));
+  page.append(h('button', { class: 'btn menu-button', 'aria-label': 'Menu', onclick: () => rail.classList.toggle('open') }, 'Menu'));
   const holder = h('div');
   page.append(holder);
   if (view === 'server' && a) dispose = server.mount(holder, ctx, a, b || 'overview');
@@ -83,6 +85,7 @@ document.addEventListener('keydown', (e) => {
   const at = getSelection().anchorNode, box = (at?.nodeType === 1 ? at : at?.parentElement)?.closest('pre, .console');
   if (box) { e.preventDefault(); getSelection().selectAllChildren(box); }
 });
+document.addEventListener('keydown', (e) => e.key === 'Escape' && rail?.classList.remove('open'));
 window.addEventListener('hashchange', route);
 window.addEventListener('logged-out', start);
 start();

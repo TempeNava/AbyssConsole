@@ -37,36 +37,42 @@ export function mount(el, data, ctx) {
       const changed = Object.entries(extras).filter(([key, box]) => box.checked !== o.extras[key]);
       if (changed.length) body.extras = Object.fromEntries(changed.map(([key, box]) => [key, box.checked]));
       const r = await attempt(() => post(`/api/servers/${name}/options`, body), 'Saved');
-      if (r && changed.length) load();
+      if (r) await load(); // shows what is now saved and puts the save bar away
       if (r?.restart_needed && await confirmBox('Restart now?', 'Most settings apply after a restart.', 'Restart')) await attempt(() => post(`/api/servers/${name}/restart`));
     };
-    clear(root).append(
-      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Game settings'),
+    const savebar = h('div', { class: 'savebar', hidden: true, role: 'status' }, h('span', null, 'Unsaved changes'),
+      h('button', { class: 'btn', onclick: load }, 'Discard'), h('button', { class: 'btn primary', onclick: save }, 'Save settings'));
+    const dirty = () => { savebar.hidden = false; };
+    const settings = h('div', { class: 'cards', oninput: dirty, onchange: dirty },
+      h('div', { class: 'section stack' }, h('h2', null, 'Game settings'),
         !o.props && h('div', { class: 'panel warn' }, 'server.properties does not exist yet. Start the server once, then come back here.'),
         o.props && o.defs.map(field)),
-      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Info for players'),
+      h('div', { class: 'section stack' }, h('h2', null, 'Info for players'),
         h('label', { class: 'field' }, h('span', null, 'Shown on the Overview and the Discord card. The address and map link are added for you.'), info)),
-      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Performance and startup'),
+      h('div', { class: 'section stack' }, h('h2', null, 'Performance and startup'),
         h('label', { class: 'field' }, h('span', null, 'Memory (GB)'), memory),
         h('label', { class: 'field' }, h('span', null, 'Game port (25565 is the normal one)'), port),
         h('label', { class: 'check' }, aikar, h('span', null, 'Optimised Java flags (recommended for modded servers)')),
         h('label', { class: 'check' }, boot, h('span', null, 'Start this server when the laptop boots (only one server can)'))),
-      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Optional mods'),
+      h('div', { class: 'section stack' }, h('h2', null, 'Optional mods'),
         [['bluemap', 'BlueMap live web map'], ['voice', 'Simple Voice Chat'], ['chunky', 'Chunky (pre-generate the world)']].map(([key, label]) => h('label', { class: 'check' }, extras[key], h('span', null, label))),
         h('p', { class: 'hint' }, 'Save, then restart: the mod is downloaded or removed. A removed file goes to the Trash. Voice chat also needs the mod on every player\'s computer.')),
-      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Nightly backup and restart'),
+      h('div', { class: 'section stack' }, h('h2', null, 'Nightly backup and restart'),
         h('label', { class: 'check' }, night, h('span', null, 'Back up and restart every night')),
         h('div', { class: 'row' }, h('span', null, 'Restart at'), time, h('span', null, 'and keep backups for'), days, h('span', null, 'days'))),
-      h('div', null, h('button', { class: 'btn primary', onclick: save }, 'Save settings')),
-      h('div', { class: 'section stack', style: 'max-width:620px;margin-top:44px' }, h('h2', null, 'Copy this server'),
+      );
+    clear(root).append(settings,
+      h('div', { class: 'cards', style: 'margin-top:36px' },
+      h('div', { class: 'section stack' }, h('h2', null, 'Copy this server'),
         h('p', { class: 'dim' }, 'A new server with the same mods and settings.'), copyName,
         h('label', { class: 'check' }, withWorld, h('span', null, 'Copy the world too (stop the server first)')),
         h('button', { class: 'btn', onclick: copy }, 'Copy server')),
-      h('div', { class: 'section', style: 'margin-top:44px' }, h('h2', { style: 'color:var(--red)' }, 'Delete this server'),
+      h('div', { class: 'section' }, h('h2', { style: 'color:var(--red)' }, 'Delete this server'),
         h('p', { class: 'dim' }, 'The server stops and its folder moves to ~/abyssconsole-trash, so you can still get it back. Choosing permanent erases it.'),
         h('div', { class: 'row' },
           h('button', { class: 'btn danger', onclick: () => del(false) }, 'Delete server'),
-          h('button', { class: 'btn quiet', onclick: () => del(true) }, 'Erase permanently'))));
+          h('button', { class: 'btn quiet', onclick: () => del(true) }, 'Erase permanently')))),
+      savebar);
   }
   async function del(permanent) {
     if (!await typeToConfirm(permanent ? `Erase ${name} permanently?` : `Delete ${name}?`, permanent ? 'Everything in its folder, including backups, is erased for good.' : 'The server is stopped and its folder is moved to the trash folder.', name, permanent ? 'Erase' : 'Delete')) return;
