@@ -141,6 +141,17 @@ try:
     ok("now allowed" in world.bluemap(Unloaded(), "start") and "accept-download: true" in (D / "bm/config/bluemap/core.conf").read_text() and Unloaded.sent[-1] == "bluemap reload", "BlueMap download accepted and reloaded")
     (D / "bm/logs").mkdir(); (D / "bm/logs/latest.log").write_text("x\n[BlueMap] Port 8100 is in use\n")
     ok("Port 8100" in world.bluemap(Unloaded(), "start"), "why BlueMap did not load is shown")
+    from abyssconsole import packsearch
+    asked = []
+    packsearch._get = lambda url, headers=None: asked.append(url) or {"hits": [{"slug": "cool", "title": "Cool", "icon_url": "https://evil.example/x.png", "versions": ["1.9", "1.20.1", "23w01a"], "categories": ["fabric", "magic"]}]}
+    found = packsearch.search("modrinth", "coo", "1.20.1", "fabric")[0]
+    ok(found["versions"] == ["1.20.1", "1.9"] and found["loaders"] == ["fabric"] and found["icon"] == "" and "versions%3A1.20.1" in asked[0] and "modpack" in asked[0], "modpack search: versions sorted, foreign pictures dropped")
+    base = {"name": "wiz", "mode": "vanilla", "version": "1.20.1", "eula": True, "nightly": False}
+    ok(call("/api/servers", {**base, "seed": "a%h"})[0] == 400 and call("/api/servers", {**base, "gamemode": "god"})[0] == 400, "bad seed and game mode refused")
+    ok(call("/api/servers", {**base, "seed": "-42", "level_type": "flat", "gamemode": "creative"})[0] == 200 and jobs_done()["state"] == "done", "create with world settings")
+    wiz = (Q / "wiz.container").read_text()
+    ok(all(line in wiz for line in ('"SEED=-42"', '"LEVEL_TYPE=minecraft:flat"', '"MODE=creative"')), "world settings reach the container")
+    call("/api/servers/wiz/delete", {"confirm": "wiz", "permanent": True}); jobs_done()
     cfg = "/api/servers/old/configs"
     (H / "old/data/config").mkdir(exist_ok=True); (H / "old/data/config/m.toml").write_text("a = 1\n")
     (H / "old/data/config/out.txt").symlink_to(H / ".config/abyssconsole/config.json")

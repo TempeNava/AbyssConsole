@@ -48,17 +48,19 @@ function buildShell() {
 
 const icon = (name) => h('span', { class: `ico ${name}`, 'aria-hidden': 'true' });
 
+const label = (text) => h('span', { class: 'label', 'data-label': text }, text);
+
 function drawRail() {
   const here = location.hash;
-  const link = (hash, ...kids) => h('a', { class: 'item', href: hash, 'aria-current': here === hash || here.startsWith(hash + '/') ? 'page' : null, onclick: () => rail.classList.remove('open') }, ...kids);
+  const link = (hash, ...kids) => h('a', { class: 'item', href: hash, title: kids.map((k) => k.dataset?.label).find(Boolean), 'aria-current': here === hash || here.startsWith(hash + '/') ? 'page' : null, onclick: () => rail.classList.remove('open') }, ...kids);
   clear(rail).append(
-    h('a', { class: 'brand', href: '#/' }, h('i'), 'AbyssConsole'),
+    h('a', { class: 'brand', href: '#/', title: 'All servers' }, h('i'), label('AbyssConsole')),
     h('nav', null,
       h('div', { class: 'group' }, 'Servers'),
-      ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, lamp(s.state), s.name, h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
-      link('#/new', icon('new'), 'New server')),
-    h('footer', null, link('#/files', icon('files'), 'Files'), link('#/discord', icon('discord'), 'Discord'), link('#/settings', icon('settings'), 'Settings'),
-      h('button', { class: 'btn quiet', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, icon('logout'), 'Log out')));
+      ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, h('span', { class: 'letter', 'aria-hidden': 'true' }, s.name[0].toUpperCase()), lamp(s.state), label(s.name), h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
+      link('#/new', icon('new'), label('New server'))),
+    h('footer', null, link('#/files', icon('files'), label('Files')), link('#/discord', icon('discord'), label('Discord')), link('#/settings', icon('settings'), label('Settings')),
+      h('button', { class: 'btn quiet', title: 'Log out', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, icon('logout'), label('Log out'))));
 }
 
 function route() {
@@ -70,7 +72,7 @@ function route() {
   const holder = h('div');
   page.append(holder);
   if (view === 'server' && a) dispose = server.mount(holder, ctx, a, b || 'overview');
-  else if (view === 'new') dispose = create.mount(holder, ctx);
+  else if (view === 'new') dispose = create.mount(holder, ctx, a);
   else if (view === 'files') dispose = files.mount(holder, ctx, decodeURIComponent(a || ''));
   else if (view === 'discord') dispose = discord.mount(holder, ctx);
   else if (view === 'settings') dispose = settings.mount(holder, ctx);

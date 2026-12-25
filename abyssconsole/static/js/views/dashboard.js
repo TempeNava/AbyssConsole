@@ -26,8 +26,10 @@ export function mount(el, ctx) {
         h('div', { class: 'mono dim', style: 'margin-top:6px' }, s.address || (s.game ? `port ${s.game}` : ''))),
       h('div', { class: 'row' }, s.state === 'active' || s.state === 'activating' ? [act(s, 'restart', 'Restart'), act(s, 'stop', 'Stop', 'danger')]
         : s.state !== 'deactivating' && act(s, 'start', 'Start', 'primary')))) :
-      [h('div', { class: 'panel' }, h('h3', null, 'No servers yet'), h('p', { class: 'dim' }, 'Create a plain Minecraft server or one from a modpack.'),
-        h('a', { class: 'btn primary', href: '#/new', style: 'text-decoration:none' }, 'Create a server'))]));
+      [h('div', { class: 'welcome' }, h('i', { class: 'mark-big', 'aria-hidden': 'true' }), h('h2', null, 'No servers yet'),
+        h('p', { class: 'dim' }, 'Create your first server and invite your friends.'),
+        h('a', { class: 'btn primary', href: '#/new/vanilla' }, 'Vanilla server'), h('a', { class: 'btn', href: '#/new/modpack' }, 'Browse modpacks'),
+        h('a', { class: 'btn quiet', href: '#/new/paper' }, 'Custom setup'))]));
     const used = sys.mem_total - sys.mem_available;
     clear(system).append(row('Memory', used, sys.mem_total, `${bytes(used)} of ${bytes(sys.mem_total)}`),
       row('Disk', sys.disk_total - sys.disk_free, sys.disk_total, `${bytes(sys.disk_free)} free`),

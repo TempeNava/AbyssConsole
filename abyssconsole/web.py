@@ -17,7 +17,7 @@ from .util import ApiError, is_safe_filename
 STATIC = Path(__file__).parent / "static"
 SESSION_DAYS = 30
 MAX_JSON = 1_000_000
-CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.modrinth.com https://media.forgecdn.net; frame-ancestors 'none'"
 _failures = {}  # client address -> times of recent wrong passwords
 
 

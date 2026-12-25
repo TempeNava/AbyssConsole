@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, extras, files as fm, icons, inventory, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, extras, files as fm, icons, inventory, jobs, packsearch, lifecycle, logs, mods, options, packs, players, public, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -132,6 +132,17 @@ def settings(req):
     return {"ok": True}
 
 
+@route("GET", "/api/packs")
+def packs_search(req):
+    q = req.query
+    return {"packs": packsearch.search(q.get("source", "modrinth"), q.get("q", ""), q.get("version", ""), q.get("loader", ""))}
+
+
+@route("GET", "/api/versions")
+def mc_versions(req):
+    return {"versions": packsearch.versions()}
+
+
 @route("POST", "/api/servers")
 def create(req):
     b = req.body
@@ -143,7 +154,8 @@ def create(req):
         world=_download(b["world"]) if b.get("world") else None, mods=[_download(m) for m in b.get("mods", [])],
         bluemap=bool(b.get("bluemap", True)), voice=bool(b.get("voice", True)),
         chunky=bool(b.get("chunky", True)), nightly=bool(b.get("nightly", True)),
-        time=str(b.get("time", "05:00")), boot=bool(b.get("boot", False)), eula=bool(b.get("eula")))
+        time=str(b.get("time", "05:00")), boot=bool(b.get("boot", False)), eula=bool(b.get("eula")),
+        seed=str(b.get("seed", "")).strip(), level_type=str(b.get("level_type", "")), gamemode=str(b.get("gamemode", "")))
     lifecycle.validate(ns)
     jobs.start(f"Create {ns.name}", ns.name, lambda log: lifecycle.create(ns, log))
     return {"ok": True, "name": ns.name}

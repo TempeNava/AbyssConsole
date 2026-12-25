@@ -30,8 +30,13 @@ class NewServer:
     time: str = "05:00"
     boot: bool = False
     eula: bool = False
+    seed: str = ""  # world seed, level type and game mode: empty = the pack's or Minecraft's default
+    level_type: str = ""
+    gamemode: str = ""
 
 
+LEVEL_TYPES = {"flat": "flat", "large_biomes": "largeBiomes", "amplified": "amplified"}  # value: its name before 1.19
+GAMEMODES = ("survival", "creative", "adventure", "spectator")
 PLAIN = ("vanilla", "paper", "fabric", "forge", "neoforge")  # no modpack: the container downloads the server itself
 
 
@@ -69,6 +74,8 @@ def validate(ns):
         ns.cf_key = ns.cf_key or config.load().get("cf_key", "")
         if not re.fullmatch(r"[A-Za-z0-9$./_-]{10,200}", ns.cf_key):
             raise ApiError(400, "CurseForge needs an API key. Get a free one at console.curseforge.com.")
+    if not re.fullmatch(r"[^\x00-\x1f\\%$]{0,64}", ns.seed) or ns.level_type not in ("", *LEVEL_TYPES) or ns.gamemode not in ("", *GAMEMODES):
+        raise ApiError(400, "Check the seed (64 characters at most), world type and game mode.")
     if ns.world:
         if not ns.world.is_file() or not ns.world.name.lower().endswith((".tar.gz", ".tgz")):
             raise ApiError(400, "The world must be a .tar.gz file.")
@@ -106,6 +113,13 @@ def create(ns, log):
             env.update(TYPE="MODRINTH", MODRINTH_MODPACK=ns.url)
             if ns.version:
                 env["MODRINTH_VERSION"] = ns.version
+        if ns.seed:
+            env["SEED"] = ns.seed
+        if ns.level_type:
+            old = re.match(r"1\.(\d+)", env.get("VERSION", ""))
+            env["LEVEL_TYPE"] = LEVEL_TYPES[ns.level_type] if old and int(old[1]) < 19 else f"minecraft:{ns.level_type}"
+        if ns.gamemode:
+            env["MODE"] = ns.gamemode
         if ns.mods:
             packs.add_mods(data, ns.mods, log)
         if ns.world:
