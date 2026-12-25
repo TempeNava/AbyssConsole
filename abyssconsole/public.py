@@ -2,14 +2,16 @@
 import threading
 import time
 
-from . import config, jobs, players, servers, stats, worldstats
+from . import config, discordlink, jobs, mods, players, servers, stats, worldstats
 from .util import ApiError, tailscale_ip
 
 KEYS = {"status": "Online or offline", "address": "Join address", "players": "Who is online", "note": "Note for players",
-        "map": "Live map link", "playtime": "Time played per player", "start": "Let visitors press Start"}
-START_GAP = 60  # seconds between two Starts by visitors
+        "map": "Live map link", "playtime": "Time played per player", "stats": "The whole statistics screen",
+        "perf": "Speed and uptime", "mods": "Mod list", "start": "Let visitors press Start",
+        "restart": "Let visitors restart it when nobody is online", "stop": "Let visitors stop it when nobody is online"}
+ACTION_GAP = 60  # seconds between two button presses by visitors
 _lock = threading.Lock()
-_last_start = 0
+_last_action = 0
 
 
 def shared():
@@ -58,22 +60,49 @@ def view():
         if "playtime" in keys:
             board = stats._cached(("public-board", name), 60, lambda: worldstats.leaderboard(server))
             item["playtime"] = [[p["name"], p["play"]] for p in board["players"][:10]]
+        if "stats" in keys:
+            item["stats"] = True
+        if "perf" in keys and state == "active":
+            live = stats._live(server)
+            item["perf"] = {"tps": live.get("tps"), "uptime": live.get("uptime")}
+        if "mods" in keys:
+            item["mods"] = stats._cached(("public-mods", name), 120, lambda: [m["name"] for m in mods.listing(server) if m["enabled"]])
         if "start" in keys:
             item["can_start"] = state in ("inactive", "failed")
+        for action in ("restart", "stop"):
+            if action in keys:
+                item[f"can_{action}"] = state == "active"
         result.append(item)
     return result
 
 
-def start(name):
-    """A visitor's Start. It never stops or replaces another server."""
-    global _last_start
+def statistics(name, days):
+    if "stats" not in shared().get(name, []):
+        raise ApiError(403, "Statistics are not shared for this server.")
+    server = servers.get(name)
+    days = days if days in (1, 7, 30, 0) else 7
+    return stats._cached(("public-stats", name, days), 60, lambda: {
+        "activity": discordlink.activity(name, days), "world": worldstats.leaderboard(server),
+        "linked": discordlink.version() is not None})
+
+
+def act(name, action):
+    """A visitor's button. It never interrupts players and never replaces another server."""
+    global _last_action
     with _lock:
-        if "start" not in shared().get(name, []):
-            raise ApiError(403, "Starting is not shared for this server.")
+        if action not in ("start", "stop", "restart") or action not in shared().get(name, []):
+            raise ApiError(403, "That is not shared for this server.")
         server = servers.get(name)
-        if any(jobs.is_busy(s.name) or s.state() in ("active", "activating", "deactivating") for s in servers.all_servers()):
-            raise ApiError(409, "A server is already running or busy. Ask the owner.")
-        if time.time() - _last_start < START_GAP:
-            raise ApiError(429, "A server was just started. Try again in a minute.")
-        server.start()
-        _last_start = time.time()
+        if action == "start":
+            if any(jobs.is_busy(s.name) or s.state() in ("active", "activating", "deactivating") for s in servers.all_servers()):
+                raise ApiError(409, "A server is already running or busy. Ask the owner.")
+        else:
+            online = players.online(server) if server.state() == "active" else None
+            if jobs.is_busy(name) or online is None:
+                raise ApiError(409, "The server is not ready for that right now.")
+            if online["count"]:
+                raise ApiError(409, "Someone is playing, so only the owner can do that.")
+        if time.time() - _last_action < ACTION_GAP:
+            raise ApiError(429, "A button was just used. Try again in a minute.")
+        getattr(server, action)()
+        _last_action = time.time()

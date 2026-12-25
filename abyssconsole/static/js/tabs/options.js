@@ -23,6 +23,9 @@ export function mount(el, data, ctx) {
     const aikar = h('input', { type: 'checkbox', checked: o.aikar }), boot = h('input', { type: 'checkbox', checked: o.boot });
     const night = h('input', { type: 'checkbox', checked: o.nightly.enabled }), time = h('input', { type: 'text', value: o.nightly.time, style: 'width:90px' });
     const days = h('input', { type: 'number', min: 1, max: 30, value: o.nightly.days, style: 'width:80px' });
+    const extras = Object.fromEntries(Object.entries(o.extras).map(([key, on]) => [key, h('input', { type: 'checkbox', checked: on })]));
+    const copyName = h('input', { type: 'text', placeholder: `${name}-2`, 'aria-label': 'Name of the copy', style: 'max-width:240px' }), withWorld = h('input', { type: 'checkbox' });
+    const copy = async () => { if (await attempt(() => post(`/api/servers/${name}/duplicate`, { name: copyName.value.trim(), world: withWorld.checked }), 'Copying. Watch the task list.')) ctx.jobs.refresh(); };
     const save = async () => {
       const props = {};
       for (const def of o.defs) { // only what changed, so settings the file does not have yet are left alone
@@ -31,7 +34,10 @@ export function mount(el, data, ctx) {
       }
       const body = { info: info.value, port: +port.value || 0, memory: +memory.value, aikar: aikar.checked, boot: boot.checked, nightly: { enabled: night.checked, time: time.value, days: +days.value } };
       if (o.props) body.props = props;
+      const changed = Object.entries(extras).filter(([key, box]) => box.checked !== o.extras[key]);
+      if (changed.length) body.extras = Object.fromEntries(changed.map(([key, box]) => [key, box.checked]));
       const r = await attempt(() => post(`/api/servers/${name}/options`, body), 'Saved');
+      if (r && changed.length) load();
       if (r?.restart_needed && await confirmBox('Restart now?', 'Most settings apply after a restart.', 'Restart')) await attempt(() => post(`/api/servers/${name}/restart`));
     };
     clear(root).append(
@@ -45,10 +51,17 @@ export function mount(el, data, ctx) {
         h('label', { class: 'field' }, h('span', null, 'Game port (25565 is the normal one)'), port),
         h('label', { class: 'check' }, aikar, h('span', null, 'Optimised Java flags (recommended for modded servers)')),
         h('label', { class: 'check' }, boot, h('span', null, 'Start this server when the laptop boots (only one server can)'))),
+      h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Optional mods'),
+        [['bluemap', 'BlueMap live web map'], ['voice', 'Simple Voice Chat'], ['chunky', 'Chunky (pre-generate the world)']].map(([key, label]) => h('label', { class: 'check' }, extras[key], h('span', null, label))),
+        h('p', { class: 'hint' }, 'Save, then restart: the mod is downloaded or removed. A removed file goes to the Trash. Voice chat also needs the mod on every player\'s computer.')),
       h('div', { class: 'section stack', style: 'max-width:620px' }, h('h2', null, 'Nightly backup and restart'),
         h('label', { class: 'check' }, night, h('span', null, 'Back up and restart every night')),
         h('div', { class: 'row' }, h('span', null, 'Restart at'), time, h('span', null, 'and keep backups for'), days, h('span', null, 'days'))),
       h('div', null, h('button', { class: 'btn primary', onclick: save }, 'Save settings')),
+      h('div', { class: 'section stack', style: 'max-width:620px;margin-top:44px' }, h('h2', null, 'Copy this server'),
+        h('p', { class: 'dim' }, 'A new server with the same mods and settings.'), copyName,
+        h('label', { class: 'check' }, withWorld, h('span', null, 'Copy the world too (stop the server first)')),
+        h('button', { class: 'btn', onclick: copy }, 'Copy server')),
       h('div', { class: 'section', style: 'margin-top:44px' }, h('h2', { style: 'color:var(--red)' }, 'Delete this server'),
         h('p', { class: 'dim' }, 'The server stops and its folder moves to ~/abyssconsole-trash, so you can still get it back. Choosing permanent erases it.'),
         h('div', { class: 'row' },

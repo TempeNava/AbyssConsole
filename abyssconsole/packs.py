@@ -30,9 +30,11 @@ def detect_forge(data):
 
 
 def java_image(minecraft_version):
-    """Minecraft 1.20.5 and newer need Java 21, older ones Java 17."""
-    parts = [int(x) for x in minecraft_version.split(".")] + [0, 0]
-    return "java21" if (parts[1], parts[2]) >= (20, 5) else "java17"
+    """26.x needs Java 25, 1.20.5 and newer Java 21, 1.17 and newer Java 17, older ones Java 8."""
+    major, minor, patch = ([int(x) for x in minecraft_version.split(".")] + [0, 0])[:3]
+    if major > 1:
+        return "java25"
+    return "java21" if (minor, patch) >= (20, 5) else "java17" if minor >= 17 else "java8"
 
 
 def mod_token(jar_name):

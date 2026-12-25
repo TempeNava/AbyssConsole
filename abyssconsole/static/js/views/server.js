@@ -2,6 +2,7 @@
 import { get, post } from '../api.js';
 import { h, clear, lamp, STATE_TEXT, attempt, confirmBox, toast } from '../ui.js';
 import * as overview from '../tabs/overview.js';
+import * as inventory from '../tabs/inventory.js';
 import * as consoleTab from '../tabs/console.js';
 import * as players from '../tabs/players.js';
 import * as world from '../tabs/world.js';
@@ -12,8 +13,21 @@ import * as configs from '../tabs/configs.js';
 import * as options from '../tabs/options.js';
 import * as update from '../tabs/update.js';
 
-const TABS = [['overview', 'Overview', overview], ['console', 'Console', consoleTab], ['players', 'Players', players], ['statistics', 'Statistics', statistics],
+const TABS = [['overview', 'Overview', overview], ['console', 'Console', consoleTab], ['players', 'Players', players], ['inventory', 'Inventories', inventory], ['statistics', 'Statistics', statistics],
   ['world', 'World', world], ['backups', 'Backups', backups], ['mods', 'Mods', mods], ['configs', 'Config files', configs], ['options', 'Options', options], ['update', 'Update', update]];
+
+// Start, stop or restart, with the questions that go with it. False when nothing was sent.
+export async function powerServer(name, action) {
+  if (action === 'stop' && !await confirmBox(`Stop ${name}?`, 'The world is saved first. Players are disconnected.', 'Stop server', true)) return false;
+  try { await post(`/api/servers/${name}/${action}`); }
+  catch (e) {
+    const clash = e.data?.conflicts;
+    if (!clash) { toast(e.message, 'error'); return false; }
+    if (!await confirmBox('Another server is running', `${clash.join(', ')} uses the same ports, so only one can run. Stop it and start ${name}?`, 'Stop it and start')) return false;
+    return Boolean(await attempt(() => post(`/api/servers/${name}/${action}`, { stop_others: true })));
+  }
+  return true;
+}
 
 export function mount(el, ctx, name, tab) {
   const header = h('div', { class: 'head' });
@@ -25,15 +39,7 @@ export function mount(el, ctx, name, tab) {
   let data = null, tabApi = null, timer, alive = true;
 
   async function power(action) {
-    if (action === 'stop' && !await confirmBox(`Stop ${name}?`, 'The world is saved first. Players are disconnected.', 'Stop server', true)) return;
-    try { await post(`/api/servers/${name}/${action}`); }
-    catch (e) {
-      const clash = e.data?.conflicts;
-      if (!clash) return toast(e.message, 'error');
-      if (!await confirmBox('Another server is running', `${clash.join(', ')} uses the same ports, so only one can run. Stop it and start ${name}?`, 'Stop it and start')) return;
-      await attempt(() => post(`/api/servers/${name}/${action}`, { stop_others: true }));
-    }
-    ctx.jobs.refresh(); setTimeout(() => { refresh(); ctx.refreshServers(); }, 800);
+    if (await powerServer(name, action)) { ctx.jobs.refresh(); setTimeout(() => { refresh(); ctx.refreshServers(); }, 800); }
   }
 
   async function forceClose() {

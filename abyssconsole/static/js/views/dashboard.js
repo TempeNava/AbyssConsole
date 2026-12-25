@@ -1,4 +1,5 @@
 import { get } from '../api.js';
+import { powerServer } from './server.js';
 import { h, clear, lamp, bytes, STATE_TEXT } from '../ui.js';
 
 export function mount(el, ctx) {
@@ -14,11 +15,18 @@ export function mount(el, ctx) {
   async function draw() {
     const [servers, sys] = await Promise.all([get('/api/servers'), get('/api/system')]).catch(() => [null, null]);
     if (!alive || !servers) return;
-    clear(tiles).append(...(servers.length ? servers.map((s) => h('a', { class: 'server-tile', href: `#/server/${s.name}` },
-      h('h3', null, lamp(s.state), s.name),
-      h('div', { class: 'dim' }, STATE_TEXT[s.state] || s.state, s.memory && `, ${s.memory} RAM`),
-      h('div', { class: 'mono', style: 'margin-top:6px' }, s.address || (s.game ? `port ${s.game}` : '')))) :
-      [h('div', { class: 'panel' }, h('h3', null, 'No servers yet'), h('p', { class: 'dim' }, 'Create one from a server zip, a CurseForge modpack or a Modrinth modpack.'),
+    const act = (s, action, label, cls = '') => h('button', { class: `btn small ${cls}`, onclick: async (e) => {
+      e.target.disabled = true;
+      if (await powerServer(s.name, action)) ctx.jobs.refresh();
+      else e.target.disabled = false;
+    } }, label);
+    clear(tiles).append(...(servers.length ? servers.map((s) => h('div', { class: 'server-tile' },
+      h('a', { href: `#/server/${s.name}` }, h('h3', null, lamp(s.state), s.name),
+        h('div', { class: 'dim' }, STATE_TEXT[s.state] || s.state, s.memory && `, ${s.memory} RAM`, s.kind && `, ${s.kind.replace('AUTO_', '').toLowerCase()}`),
+        h('div', { class: 'mono dim', style: 'margin-top:6px' }, s.address || (s.game ? `port ${s.game}` : ''))),
+      h('div', { class: 'row' }, s.state === 'active' || s.state === 'activating' ? [act(s, 'restart', 'Restart'), act(s, 'stop', 'Stop', 'danger')]
+        : s.state !== 'deactivating' && act(s, 'start', 'Start', 'primary')))) :
+      [h('div', { class: 'panel' }, h('h3', null, 'No servers yet'), h('p', { class: 'dim' }, 'Create a plain Minecraft server or one from a modpack.'),
         h('a', { class: 'btn primary', href: '#/new', style: 'text-decoration:none' }, 'Create a server'))]));
     const used = sys.mem_total - sys.mem_available;
     clear(system).append(row('Memory', used, sys.mem_total, `${bytes(used)} of ${bytes(sys.mem_total)}`),

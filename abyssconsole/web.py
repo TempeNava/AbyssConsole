@@ -75,8 +75,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.login()
             if url.path == "/api/public" and method == "GET":  # no password: only what the owner shared
                 return self.send_json(public.view())
-            if url.path == "/api/public/start" and method == "POST":
-                public.start(str(self.read_json().get("name", "")))
+            if url.path == "/api/public/statistics" and method == "GET":
+                days = query.get("days", "7")
+                return self.send_json(public.statistics(query.get("name", ""), int(days) if days.isdigit() else 7))
+            if url.path == "/api/public/action" and method == "POST":
+                body = self.read_json()
+                public.act(str(body.get("name", "")), str(body.get("action", "")))
                 return self.send_json({"ok": True})
             if not self.logged_in():
                 raise ApiError(401, "Please log in.")

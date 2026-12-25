@@ -65,13 +65,13 @@ export function mount(el, data) {
   function draw(r) {
     last = r;
     const days = +range.value;
-    clear(body).append(...(r.activity ? activity(r.activity, days) : [h('div', { class: 'panel' }, h('h3', null, 'Activity is not recorded yet'),
+    clear(body).append(...(r.activity ? activity(r.activity, days) : data.statsUrl ? [] : [h('div', { class: 'panel' }, h('h3', null, 'Activity is not recorded yet'),
       h('p', { class: 'dim', style: 'margin-top:6px' }, r.linked ? 'Nothing has been recorded for this period. Activity is logged while the Discord watcher runs. It needs the newest version.'
         : 'Sessions, busiest hours, uptime and TPS history are recorded by the optional Discord watcher.'),
       h('a', { class: 'btn', href: '#/discord', style: 'text-decoration:none' }, 'Open the Discord page'))]), world(r.world));
   }
   async function load() {
-    const r = await get(`/api/servers/${name}/statistics?days=${range.value}`).catch(() => null);
+    const r = await get(data.statsUrl ? `${data.statsUrl}&days=${range.value}` : `/api/servers/${name}/statistics?days=${range.value}`).catch(() => null);
     if (alive && r) draw(r);
   }
   load();

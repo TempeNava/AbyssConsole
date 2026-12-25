@@ -6,14 +6,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from . import config, packs, public, quadlet, schedule, servers
-from .util import NAME_RE, TIME_RE, ApiError, ctl, tailscale_ip
+from . import backups, config, packs, public, quadlet, schedule, servers
+from .util import NAME_RE, TIME_RE, ApiError, ctl, sh, tailscale_ip
 
 
 @dataclass
 class NewServer:
     name: str
-    mode: str  # "zip", "curseforge" or "modrinth"
+    mode: str  # "zip", "curseforge", "modrinth" or one of PLAIN
     zip: Optional[Path] = None
     url: str = ""  # pack link or short name (curseforge/modrinth)
     version: str = ""  # CurseForge file id or Modrinth version, empty = newest
@@ -32,16 +32,23 @@ class NewServer:
     eula: bool = False
 
 
+PLAIN = ("vanilla", "paper", "fabric", "forge", "neoforge")  # no modpack: the container downloads the server itself
+
+
+def check_new_name(name):
+    if not NAME_RE.match(name):
+        raise ApiError(400, "Name: lowercase letters, digits, - or _ (up to 40 characters).")
+    if any(s.name == name for s in servers.all_servers()) or (config.HOME / name).exists() \
+            or (config.QUADLETS / f"{name}.container").exists():
+        raise ApiError(409, "That name is already used.")
+
+
 def validate(ns):
     """Check everything that can be checked before any work starts."""
-    if not NAME_RE.match(ns.name):
-        raise ApiError(400, "Name: lowercase letters, digits, - or _ (up to 40 characters).")
-    if any(s.name == ns.name for s in servers.all_servers()) or (config.HOME / ns.name).exists() \
-            or (config.QUADLETS / f"{ns.name}.container").exists():
-        raise ApiError(409, "That name is already used.")
+    check_new_name(ns.name)
     if not ns.eula:
         raise ApiError(400, "You must accept the Minecraft EULA (https://www.minecraft.net/eula).")
-    if ns.mode not in ("zip", "curseforge", "modrinth"):
+    if ns.mode not in ("zip", "curseforge", "modrinth", *PLAIN):
         raise ApiError(400, "Pick where the server comes from.")
     if not 1 <= ns.memory <= 64 or not 1024 <= ns.port <= 65535:
         raise ApiError(400, "Memory must be 1 to 64 GB and the port 1024 to 65535.")
@@ -50,6 +57,9 @@ def validate(ns):
     if ns.mode == "zip":
         if not ns.zip or not ns.zip.is_file():
             raise ApiError(400, "Pick the server zip.")
+    elif ns.mode in PLAIN:
+        if not re.fullmatch(r"\d+\.\d+(\.\d+)?", ns.version):
+            raise ApiError(400, "Type the Minecraft version, for example 1.20.1.")
     else:
         if not re.fullmatch(r"[\w./:-]{2,200}", ns.url):
             raise ApiError(400, "Paste the pack link or its short name.")
@@ -87,6 +97,11 @@ def create(ns, log):
             config.write_secret(config.CF_ENV, f"CF_API_KEY={ns.cf_key}\n")
             config.save(cf_key=ns.cf_key)
             env_file = config.CF_ENV
+        elif ns.mode in PLAIN:
+            env.update(TYPE=ns.mode.upper(), VERSION=ns.version)
+            image = packs.java_image(ns.version)
+            if ns.mode == "vanilla":
+                ns.bluemap = ns.voice = ns.chunky = False
         else:
             env.update(TYPE="MODRINTH", MODRINTH_MODPACK=ns.url)
             if ns.version:
@@ -128,6 +143,8 @@ def _addons(ns, data, env, image):
     wanted = [packs.ADDONS[k][0] for k in packs.ADDONS if getattr(ns, k)]
     if ns.mode == "zip":
         projects = packs.addon_projects(data, wanted)
+    elif ns.mode in PLAIN:
+        projects = [p + "?" for p in wanted]
     else:  # the pack is not here yet: drop its own copy, so there is only ours
         projects = [p + "?" for p in wanted]
         if ns.mode == "curseforge" and wanted:
@@ -158,6 +175,37 @@ def _fill_from_zip(ns, data, base, env, log):
     env.update(TYPE="FORGE", VERSION=found[0], FORGE_VERSION=found[1])
     log(f"Found Minecraft {found[0]} with Forge {found[1]}.")
     return packs.java_image(found[0])
+
+
+def duplicate(source, name, world, log):
+    """A second server with the same mods and settings. The world is optional, backups and logs are not copied."""
+    base, quadlet_file = config.HOME / name, config.QUADLETS / f"{name}.container"
+    check_new_name(name)
+    size = int(sh("du", "-sb", str(source.data), timeout=300)[1].split()[0] or 0)
+    backups.need_space(config.HOME, size, "the copy")
+    try:
+        log("Copying the files...")
+        skip = {"logs", "crash-reports"} | (set() if world else {"world", "world_nether", "world_the_end"})
+        shutil.copytree(source.data, base / "data", symlinks=True,
+                        ignore=lambda folder, names: [n for n in names if folder == str(source.data) and (n in skip or n.startswith("world_before_"))])
+        (base / "backups").mkdir()
+        if (source.base / "info.txt").is_file():
+            shutil.copy2(source.base / "info.txt", base / "info.txt")
+        text = source.file.read_text()
+        text = re.sub(r"^ContainerName=.*$", f"ContainerName={name}", text, flags=re.M)
+        text = re.sub(r"^Description=.*$", f"Description={name} Minecraft server", text, flags=re.M)
+        text = re.sub(r"^Volume=[^\s:]+:/data", f"Volume=%h/{name}/data:/data", text, flags=re.M)
+        quadlet_file.write_text(text)
+        quadlet.set_boot(quadlet_file, False)
+        ctl("daemon-reload")
+        night = schedule.read(source)
+        schedule.write(servers.get(name), night["enabled"], night["time"], night["days"])
+        log(f"{name} is ready. It is not started.")
+    except BaseException:
+        shutil.rmtree(base, ignore_errors=True)
+        quadlet_file.unlink(missing_ok=True)
+        ctl("daemon-reload")
+        raise
 
 
 def delete(server, log, permanent):

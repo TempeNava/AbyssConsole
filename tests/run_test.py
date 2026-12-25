@@ -1,5 +1,5 @@
 """End-to-end test with a fake systemctl/podman. Run: python3 tests/run_test.py"""
-import http.cookiejar, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
+import base64, hashlib, http.cookiejar, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +55,7 @@ class FakeDiscord(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 18998), FakeDiscord).serve_forever, daemon=True).start()
 BOT_SRC = os.environ.get("ABYSSCONSOLE_BOT_URL", "")
 if BOT_SRC: env["ABYSSCONSOLE_BOT_URL"] = BOT_SRC
+env["ABYSSCONSOLE_MANIFEST_URL"] = (H / "manifest.json").as_uri()  # no real download in tests
 # world statistics for the server called "old"
 (H / "old/data/world/stats").mkdir(parents=True); (H / "old/data/world/advancements").mkdir()
 (H / "old/data/usercache.json").write_text(json.dumps([{"name": "Alice", "uuid": "u-1"}, {"name": "Bob", "uuid": "u-2"}]))
@@ -183,12 +184,12 @@ try:
     anon = urllib.request.build_opener()
     pub = lambda path, body=None: call(path, body, opener=anon)
     ok(pub("/api/public")[1] == [] and pub("/api/public-settings")[0] == 401, "public page shares nothing by default")
-    ok(pub("/api/public/start", {"name": "old"})[0] == 403, "visitor cannot start an unshared server")
+    ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 403, "visitor cannot start an unshared server")
     call("/api/public-settings", {"shared": {"old": ["status", "start", "bogus"], "nope": ["status"]}})
     call("/api/servers/old/stop", {}); time.sleep(5.5)
     ok(pub("/api/public")[1] == [{"name": "old", "state": "inactive", "can_start": True}], "visitor sees only ticked things")
-    ok(pub("/api/public/start", {"name": "old"})[0] == 200 and call("/api/servers/old")[1]["state"] == "active", "visitor starts a shared server")
-    ok(pub("/api/public/start", {"name": "old"})[0] == 409, "no second start")
+    ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 200 and call("/api/servers/old")[1]["state"] == "active", "visitor starts a shared server")
+    ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 409, "no second start")
     with zipfile.ZipFile(H / "old/data/mods/adv.jar", "w") as z:
         z.writestr("data/create/advancements/shown.json", '{"display": {}}'); z.writestr("data/create/advancements/hidden.json", "{}")
     (H / "old/data/world/advancements/u-2.json").write_text(json.dumps({"create:shown": {"done": True}, "create:hidden": {"done": True}}))
@@ -215,6 +216,72 @@ try:
     ok(fs("delete", "old/data/world") == 409 and fs("mkdir", "old/data", name="world_x") == 409, "files: world is safe while running")
     (H / "state/old").write_text("inactive")
     ok("temp" in call("/api/system")[1], "laptop sensors")
+
+    # inventories: an NBT file round-trips, items can be seen and changed, never while the player is online
+    sys.path.insert(0, str(ROOT))
+    from abyssconsole import nbt
+    U1 = "00000000-0000-0000-0000-000000000001"
+    stack = lambda slot, i, n, **tag: {"Slot": [1, slot], "id": [8, i], "Count": [1, n], **({"tag": [10, tag]} if tag else {})}
+    ref = b"\x00\x00\x00\x04" + bytes(range(16))
+    player = {"DataVersion": [3, 3465], "Health": [5, b"A\xa0\x00\x00"], "name": [8, "caf\u00e9"],
+              "Inventory": [9, [10, [stack(0, "minecraft:bread", 5), stack(9, "sophisticatedbackpacks:backpack", 1, contentsUuid=[11, ref]),
+                                      stack(10, "minecraft:shulker_box", 1, BlockEntityTag=[10, {"Items": [9, [10, [stack(0, "create:cogwheel", 7)]]]}])]]],
+              "EnderItems": [9, [0, []]]}
+    sacks = {"data": [10, {"backpackContents": [9, [10, [{"uuid": [11, ref], "contents": [10, {"inventory": [10, {"Items": [9, [10, [stack(0, "minecraft:diamond", 3)]]]}]}]}]]]}]}
+    ok(nbt.loads(nbt.dumps(player)) == player, "nbt round trip")
+    (H / "old/data/world/playerdata").mkdir(); (H / "old/data/world/data").mkdir()
+    dat = H / f"old/data/world/playerdata/{U1}.dat"; dat.write_bytes(nbt.dumps(player))
+    (H / "old/data/world/data/sophisticatedbackpacks.dat").write_bytes(nbt.dumps(sacks))
+    cache = (H / "old/data/usercache.json").read_text()
+    (H / "old/data/usercache.json").write_text(json.dumps([{"name": "Alice", "uuid": U1}]))
+    inv = lambda **kw: call("/api/servers/old/inventory", {"uuid": U1, **kw})[0]
+    sec = call(f"/api/servers/old/inventory?uuid={U1}")[1]["sections"]
+    items = sec[0]["items"]
+    ok([s["title"] for s in sec] == ["Inventory", "Ender chest"] and items[1]["inside"][0]["items"][0]["id"] == "minecraft:diamond"
+       and items[2]["inside"][0]["items"][0]["count"] == 7, "inventory, backpack and shulker contents listed")
+    ok(inv(action="add", path=["EnderItems"], id="apple", count=3) == 200 and inv(action="set", path=items[0]["path"], id="minecraft:bread", count=64) == 200, "add and change items")
+    now = nbt.loads(dat.read_bytes())
+    ok(now["Inventory"][1][1][0]["Count"][1] == 64 and now["EnderItems"][1][1][0]["id"][1] == "minecraft:apple" and now["Health"] == player["Health"], "rest of the file untouched")
+    deep = items[1]["inside"][0]["items"][0]
+    ok(inv(action="remove", file="backpacks", path=deep["path"], id=deep["id"]) == 200 and inv(action="remove", path=items[0]["path"], id="minecraft:wrong") == 409, "backpack edit, stale edit refused")
+    (H / "state/old").write_text("active")
+    ok(inv(action="set", path=items[0]["path"], id="minecraft:bread", count=1) == 409, "no edits while the player is online")
+    ok(inv(action="add", file="backpacks", path=["data"], id="apple") == 409, "no backpack edits while running")
+    (H / "state/old").write_text("inactive")
+
+    (H / "old/data/usercache.json").write_text(cache)
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    client = D / "client.jar"
+    with zipfile.ZipFile(client, "w") as z:
+        z.writestr("assets/minecraft/models/item/apple.json", '{"parent":"item/generated","textures":{"layer0":"item/apple"}}')
+        z.writestr("assets/minecraft/models/item/stone.json", '{"parent":"minecraft:block/stone"}')
+        z.writestr("assets/minecraft/models/block/stone.json", '{"parent":"block/cube_all","textures":{"all":"block/stone"}}')
+        z.writestr("assets/minecraft/textures/item/apple.png", png); z.writestr("assets/minecraft/textures/block/stone.png", png)
+    (D / "v.json").write_text(json.dumps({"downloads": {"client": {"url": client.as_uri(), "sha1": hashlib.sha1(client.read_bytes()).hexdigest()}}}))
+    (H / "manifest.json").write_text(json.dumps({"versions": [{"id": "1.20.1", "url": (D / "v.json").as_uri()}]}))
+    (H / "old/data/world/level.dat").write_bytes(nbt.dumps({"Data": [10, {"Version": [10, {"Name": [8, "1.20.1"]}]}]}))
+    got = call("/api/servers/old/icons?ids=minecraft:apple,minecraft:stone,minecraft:nothing")[1]
+    ok(got["problem"] is None and set(got["icons"]) == {"minecraft:apple", "minecraft:stone"} and "flat" in got["icons"]["minecraft:apple"]
+       and set(got["icons"]["minecraft:stone"]) == {"top", "left", "right"}, "item pictures: flat items and blocks")
+
+    # optional mods switched on an existing server, copying, plain servers
+    ok(call("/api/servers/old/options", {"extras": {"bluemap": True}})[0] == 200, "bluemap on")
+    qt = (Q / "old.container").read_text()
+    ok("8100:8100" in qt and "bluemap?:5.3-forge-1.20" in qt and call("/api/servers/old/options")[1]["extras"]["bluemap"], "bluemap has port and right version")
+    call("/api/servers/old/options", {"extras": {"bluemap": False}})
+    qt = (Q / "old.container").read_text()
+    ok("8100:8100" not in qt and "bluemap?" not in qt, "bluemap off")
+    ok(call("/api/servers/old/duplicate", {"name": "old2"})[0] == 200 and jobs_done()["state"] == "done" and sorted(os.listdir(H / "old2/data/mods")) == sorted(os.listdir(H / "old/data/mods"))
+       and not (H / "old2/data/world").exists() and "ContainerName=old2" in (Q / "old2.container").read_text(), "copy a server")
+    ok(call("/api/servers", {"name": "plain", "mode": "paper", "version": "1.21.1", "eula": True, "nightly": False})[0] == 200 and jobs_done()["state"] == "done", "plain paper server")
+    qt = (Q / "plain.container").read_text()
+    ok("java21" in qt and "TYPE=PAPER" in qt and "VERSION=1.21.1" in qt, "paper settings")
+    call("/api/servers/plain/stop", {}); (Q / "plain.container").unlink(); (Q / "old2.container").unlink()
+
+    # more for visitors
+    call("/api/public-settings", {"shared": {"old": ["stats", "mods", "stop"]}}); time.sleep(5.5)
+    ok(pub("/api/public/statistics?name=old&days=7")[0] == 200 and pub("/api/public/statistics?name=plain")[0] == 403, "shared statistics")
+    ok("mods" in pub("/api/public")[1][0] and pub("/api/public/action", {"name": "old", "action": "restart"})[0] == 403, "only ticked buttons")
 
     # statistics and the optional Discord link
     s, st = call("/api/servers/old/statistics?days=7")

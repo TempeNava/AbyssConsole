@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, files as fm, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
+from . import (__version__, backups, config, configs, discordlink, downloads, extras, files as fm, icons, inventory, jobs, lifecycle, logs, mods, options, packs, players, public, servers,
                stats, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
@@ -285,12 +285,15 @@ def backup_file(req):
 
 @route("GET", "/api/servers/{name}/options")
 def options_get(req):
-    return options.read(req.server)
+    return {**options.read(req.server), "extras": extras.read(req.server)}
 
 
 @route("POST", "/api/servers/{name}/options")
 def options_save(req):
     options.save(req.server, req.body)
+    if isinstance(req.body.get("extras"), dict):
+        _idle(req.server)
+        extras.save(servers.get(req.server.name), req.body["extras"])
     return {"ok": True, "restart_needed": req.server.is_running()}
 
 
@@ -317,6 +320,37 @@ def players_get(req):
 def players_act(req):
     return {"output": players.act(req.server, str(req.body.get("action", "")), str(req.body.get("name", "")),
                                   req.body.get("reason", ""))}
+
+
+@route("GET", "/api/servers/{name}/inventories")
+def inventories(req):
+    return {"players": inventory.who(req.server)}
+
+
+@route("GET", "/api/servers/{name}/inventory")
+def inventory_get(req):
+    return inventory.read(req.server, req.query.get("uuid", ""))
+
+
+@route("GET", "/api/servers/{name}/icons")
+def item_icons(req):
+    return icons.icons(req.server, [i for i in req.query.get("ids", "").split(",") if i])
+
+
+@route("POST", "/api/servers/{name}/inventory")
+def inventory_change(req):
+    inventory.change(req.server, str(req.body.get("uuid", "")), req.body)
+    return {"ok": True}
+
+
+@route("POST", "/api/servers/{name}/duplicate")
+def duplicate(req):
+    name, world = str(req.body.get("name", "")).strip(), bool(req.body.get("world"))
+    lifecycle.check_new_name(name)
+    if world and req.server.is_running():
+        raise ApiError(409, "Stop the server first to copy its world.")
+    jobs.start(f"Copy {req.server.name} to {name}", req.server.name, lambda log: lifecycle.duplicate(req.server, name, world, log))
+    return {"ok": True, "name": name}
 
 
 @route("GET", "/api/servers/{name}/mods")
