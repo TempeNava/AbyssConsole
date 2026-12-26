@@ -126,6 +126,12 @@ try:
     ok(call("/api/servers/old/icon", {"png": png(128)})[0] == 400 and call("/api/servers/old/icon", {"png": "!!"})[0] == 400, "wrong icon refused")
     ok(call("/api/servers/old/icon", {"png": png(64)})[0] == 200 and call("/api/servers/old")[1]["icon"] > 0, "icon saved")
     (H / "old/data/server-icon.png").unlink()
+    # mod pictures come out of the jars themselves
+    pic = b"\x89PNG\r\n\x1a\nlogo"
+    with zipfile.ZipFile(H / "old/data/mods/pic.jar", "w") as z:
+        z.writestr("META-INF/mods.toml", 'logoFile="art.png"'); z.writestr("art.png", pic)
+    ok(call("/api/servers/old/modicons")[1].get("pic.jar", "").endswith(base64.b64encode(pic).decode()), "mod picture read from its jar")
+    (H / "old/data/mods/pic.jar").unlink()
     # performance graph, scheduled tasks, automatic backups
     st, p = call("/api/servers/old/perf"); ok(st == 200 and p["memory"] == "9G" and "points" in p, "performance route answers")
     good = {"name": "night", "repeat": "daily", "time": "04:00", "steps": [{"type": "say", "value": "bye"}, {"type": "restart"}]}
@@ -263,8 +269,10 @@ print("tasks-ok")
     ok(pub("/api/public")[1] == [] and pub("/api/public-settings")[0] == 401, "public page shares nothing by default")
     ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 403, "visitor cannot start an unshared server")
     call("/api/public-settings", {"shared": {"old": ["status", "start", "bogus"], "nope": ["status"]}})
+    ok(pub("/api/public")[1][0]["kind"] == "FORGE", "shared status carries the loader for the header")
     call("/api/servers/old/stop", {}); time.sleep(5.5)
-    ok(pub("/api/public")[1] == [{"name": "old", "state": "inactive", "can_start": True}], "visitor sees only ticked things")
+    seen = pub("/api/public")[1][0]
+    ok(set(seen) - {"icon"} == {"name", "state", "can_start", "kind", "version"}, "visitor sees only ticked things")
     ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 200 and call("/api/servers/old")[1]["state"] == "active", "visitor starts a shared server")
     ok(pub("/api/public/action", {"name": "old", "action": "start"})[0] == 409, "no second start")
     with zipfile.ZipFile(H / "old/data/mods/adv.jar", "w") as z:

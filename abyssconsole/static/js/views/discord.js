@@ -35,7 +35,7 @@ export function mount(el, ctx) {
     const save = () => attempt(() => post('/api/discord/settings', {
       show: Object.fromEntries(Object.entries(shown).map(([k, i]) => [k, i.checked])), refresh_seconds: +refresh.value, crash_ping: ping.value, map_url: map.value,
       feed: feed.input.checked, feed_webhook: feedHook.value, recap: { weekly: weekly.input.checked, daily: daily.input.checked, weekly_day: +day.value, hour: +hour.value } }), 'Saved. The watcher applies it within seconds.');
-    return h('div', { class: 'stack', style: 'max-width:700px' },
+    return h('div', { class: 'columns' },
       h('div', { class: 'section' }, h('h2', null, 'What the status card shows'), grid),
       h('div', { class: 'section stack' }, h('h2', null, 'Card updates'),
         h('label', { class: 'field' }, h('span', null, 'Refresh the numbers'), refresh, h('span', { class: 'hint' }, 'Each refresh sends commands to the server, which it writes in its log. Longer is quieter.')),
@@ -46,11 +46,11 @@ export function mount(el, ctx) {
       h('div', { class: 'section stack' }, h('h2', null, 'Recaps'),
         h('p', { class: 'dim' }, 'A card with players, time played, the busiest hour, top players, uptime and what happened in the world.'),
         h('div', { class: 'row' }, weekly.el, h('span', { class: 'dim' }, 'on'), day, h('span', { class: 'dim' }, 'at'), hour), daily.el),
-      h('div', null, h('button', { class: 'btn primary', onclick: save }, 'Save settings')),
-      h('div', { class: 'section', style: 'margin-top:30px' }, h('h2', null, 'Try it now'),
+      h('div', { class: 'section' }, h('h2', null, 'Try it now'),
         h('div', { class: 'row' }, h('span', null, 'Server'), server,
           h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/test', { server: server.value }), 'Test message sent') }, 'Send test message')),
-        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/recap', { server: server.value, days: +span.value }), 'Recap posted') }, 'Post a recap for the'), span)));
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/recap', { server: server.value, days: +span.value }), 'Recap posted') }, 'Post a recap for the'), span)),
+      h('div', { class: 'wide row end' }, h('button', { class: 'btn primary', onclick: save }, 'Save settings')));
   }
 
   async function load() {

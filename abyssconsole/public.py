@@ -1,4 +1,5 @@
 """What people without the password may see and do. Nothing is shared until the owner ticks it."""
+import base64
 import threading
 import time
 
@@ -36,6 +37,18 @@ def forget(name):
     config.save(public={k: v for k, v in shared().items() if k != name})
 
 
+def _face(server):
+    """Icon, loader and version: what Minecraft's own server list already shows a player."""
+    face = {"kind": server.kind, "version": server.mc_version()}
+    try:
+        data = (server.data / "server-icon.png").read_bytes()
+        if len(data) <= 100_000 and data.startswith(b"\x89PNG"):
+            face["icon"] = "data:image/png;base64," + base64.b64encode(data).decode()
+    except OSError:
+        pass
+    return face
+
+
 def view():
     """Only the ticked things. Costly answers are cached, because anyone who has the link can ask."""
     result = []
@@ -48,6 +61,7 @@ def view():
         item = {"name": name}
         if "status" in keys:
             item["state"] = state
+            item.update(stats._cached(("public-face", name), 60, lambda: _face(server)))
         if "address" in keys:
             item["address"] = server.address()
         if "players" in keys and state == "active":

@@ -4,7 +4,8 @@ import { h, clear, bytes, attempt, confirmBox, segmented, icon } from '../ui.js'
 export function mount(el, data, ctx) {
   const name = data.name, list = h('div'), filter = h('input', { type: 'text', placeholder: 'Filter mods', 'aria-label': 'Filter mods', style: 'max-width:280px', oninput: draw });
   const count = h('span', { class: 'dim' });
-  let mods = [], alive = true, show = 'all';
+  let mods = [], alive = true, show = 'all', logos = {};
+  get(`/api/servers/${name}/modicons`).then((found) => { logos = found; if (alive && mods.length) draw(); }).catch(() => {});
   const which = segmented('Show mods', [['all', 'All'], ['on', 'On'], ['off', 'Off']], show, (v) => { show = v; draw(); });
   const picked = h('input', { type: 'file', accept: '.jar', multiple: true, hidden: true, onchange: async () => {
     add.disabled = true;
@@ -25,7 +26,7 @@ export function mount(el, data, ctx) {
     const q = filter.value.toLowerCase(), shown = mods.filter((m) => m.name.toLowerCase().includes(q) && (show === 'all' || m.enabled === (show === 'on')));
     count.textContent = `${shown.length} of ${mods.length} mods, ${mods.filter((m) => !m.enabled).length} switched off`;
     clear(list).append(shown.length ? h('div', { class: 'modgrid' }, shown.map((m) => h('div', { class: `section mod${m.enabled ? '' : ' off'}` },
-      icon('mods'),
+      h('div', { class: 'badge' }, logos[m.file] ? h('img', { src: logos[m.file], alt: '' }) : icon('mods')),
       h('div', { class: 'grow' }, h('b', null, m.name), m.file !== m.name && h('div', { class: 'dim small mono' }, m.file), h('div', { class: 'dim small' }, bytes(m.size))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.enabled, 'aria-label': `${m.name} enabled`, onchange: async (e) => {
         e.target.disabled = true; await attempt(() => post(`/api/servers/${name}/mods`, { action: 'toggle', file: m.file })); load(); } })),

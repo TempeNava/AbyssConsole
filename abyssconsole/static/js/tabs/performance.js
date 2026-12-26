@@ -1,5 +1,6 @@
 // Live CPU and memory: three numbers and a graph over the last minutes or hours.
 import { get } from '../api.js';
+import { follow } from '../components/charts.js';
 import { h, clear, segmented, hm, clock as time, date } from '../ui.js';
 
 const RANGES = [[60, '1m'], [300, '5m'], [1800, '30m'], [3600, '1h'], [14400, '4h']];
@@ -20,16 +21,15 @@ export function mount(el, data) {
   };
   const cpu = tile('CPU usage'), ram = tile('RAM usage'), up = tile('Server uptime');
   up.el.querySelector('.bar').remove();
-  const chart = h('div', { class: 'plot' }), tip = h('div', { class: 'tip', hidden: true });
+  const chart = h('div', { class: 'plot' });
   el.append(h('div', { class: 'tiles' }, cpu.el, ram.el, up.el),
     h('div', { class: 'section' }, h('div', { class: 'row between' }, h('h2', null, 'Performance graph'),
-      segmented('Time range', RANGES, range, (v) => { range = v; draw(); })), chart, tip,
+      segmented('Time range', RANGES, range, (v) => { range = v; draw(); })), chart,
     h('div', { class: 'legend' }, h('span', { class: 'cpu' }, 'CPU (%), left'), h('span', { class: 'ram' }, 'Memory (MB), right'))));
 
   function draw() {
     const now = points.length ? Math.max(points.at(-1)[0], Date.now() / 1000 - 10) : Date.now() / 1000;
     const shown = points.filter((p) => p[0] >= now - range);
-    tip.hidden = true;
     if (shown.length < 2) {
       clear(chart).append(h('div', { class: 'empty' }, data.state === 'active' || data.state === 'activating' ? 'Collecting numbers. The graph fills in within a few seconds.' : 'Start the server to see its graph.'));
       return;
@@ -58,14 +58,12 @@ export function mount(el, data) {
     }
     const rule = svg('line', { class: 'rule', y1: T, y2: H - B, visibility: 'hidden' });
     root.append(rule);
-    root.addEventListener('pointermove', (e) => {
-      const box = root.getBoundingClientRect(), t = now - range + ((e.clientX - box.left) / box.width * W - L) / (W - L - R) * range;
+    follow(root, (e, box) => {
+      const t = now - range + ((e.clientX - box.left) / box.width * W - L) / (W - L - R) * range;
       const p = shown.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
       rule.setAttribute('x1', x(p[0])); rule.setAttribute('x2', x(p[0])); rule.setAttribute('visibility', 'visible');
-      tip.hidden = false;
-      clear(tip).append(h('b', null, `${date(p[0])} ${clock(p[0])}`), ` CPU ${p[1]}% · Memory ${p[2].toLocaleString()} MB`);
-    });
-    root.addEventListener('pointerleave', () => { rule.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+      return `${date(p[0])} ${clock(p[0])}\nCPU ${p[1]}%\nMemory ${p[2].toLocaleString()} MB`;
+    }, () => rule.setAttribute('visibility', 'hidden'));
     clear(chart).append(root);
   }
 

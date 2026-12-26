@@ -10,7 +10,7 @@ export function mount(el, ctx) {
   } }, ['auto', 'dark', 'light'].map((t) => h('option', { value: t, selected: (localStorage.getItem('theme') || 'auto') === t }, t[0].toUpperCase() + t.slice(1))));
   theme.addEventListener('change', () => theme.value === 'auto' && (delete document.documentElement.dataset.theme, localStorage.removeItem('theme')));
 
-  const sharing = h('div', { class: 'stack' });
+  const sharing = h('div', { class: 'section stack' });
   attempt(async () => {
     const p = await get('/api/public-settings');
     const boxes = p.servers.map((name) => [name, Object.entries(p.keys).map(([key, label]) => [key, label, h('input', { type: 'checkbox', checked: p.shared[name]?.includes(key) })])]);
@@ -24,32 +24,32 @@ export function mount(el, ctx) {
 
   const pw = (label, auto) => h('input', { type: 'password', autocomplete: auto, 'aria-label': label });
   const old = pw('Current password', 'current-password'), next = pw('New password', 'new-password'), again = pw('New password again', 'new-password');
-  const password = h('form', { class: 'panel stack', onsubmit: (e) => {
+  const password = h('form', { class: 'section stack', onsubmit: (e) => {
     e.preventDefault();
     attempt(async () => {
       if (next.value !== again.value) throw new Error('The two new passwords are not the same.');
       await post('/api/password', { old: old.value, new: next.value });
       password.reset();
     }, 'Password changed. Other devices are logged out.');
-  } }, h('h3', null, 'Change password'),
+  } }, h('h2', null, 'Change password'),
   [['Current password', old], ['New password (at least 8 characters)', next], ['New password again', again]].map(([label, input]) => h('label', { class: 'field' }, h('span', null, label), input)),
   h('div', null, h('button', { class: 'btn primary', type: 'submit' }, 'Change password')));
 
+  const general = h('div', { class: 'section stack' }, h('h2', null, 'General'),
+    h('label', { class: 'field' }, h('span', null, 'Theme'), theme),
+    h('label', { class: 'field' }, h('span', null, 'CurseForge API key'), key,
+      h('span', { class: 'hint' }, 'Needed to create CurseForge servers. Get a free key at console.curseforge.com. It is stored only on this laptop.')),
+    h('label', { class: 'field' }, h('span', null, 'Mods kept when a server is updated from a zip'), keep,
+      h('span', { class: 'hint' }, 'Part of the jar name, separated by commas. Their jars and configs survive an update.')),
+    h('div', null, h('button', { class: 'btn primary', onclick: () => attempt(async () => {
+      await post('/api/settings', { cf_key: key.value, keep_mods: keep.value.split(',').map((m) => m.trim()).filter(Boolean) });
+      key.value = '';
+      ctx.info = await (await fetch('/api/info')).json();
+    }, 'Settings saved') }, 'Save')));
+
   el.append(h('div', { class: 'head' }, h('h1', null, 'Settings')),
-    h('div', { class: 'stack', style: 'max-width:560px' },
-      h('label', { class: 'field' }, h('span', null, 'Theme'), theme),
-      h('label', { class: 'field' }, h('span', null, 'CurseForge API key'), key,
-        h('span', { class: 'hint' }, 'Needed to create CurseForge servers. Get a free key at console.curseforge.com. It is stored only on this laptop.')),
-      h('label', { class: 'field' }, h('span', null, 'Mods kept when a server is updated from a zip'), keep,
-        h('span', { class: 'hint' }, 'Part of the jar name, separated by commas. Their jars and configs survive an update.')),
-      h('div', null, h('button', { class: 'btn primary', onclick: () => attempt(async () => {
-        await post('/api/settings', { cf_key: key.value, keep_mods: keep.value.split(',').map((m) => m.trim()).filter(Boolean) });
-        key.value = '';
-        ctx.info = await (await fetch('/api/info')).json();
-      }, 'Settings saved') }, 'Save')),
-      password,
-      sharing,
-      h('div', { class: 'panel' }, h('h3', null, `AbyssConsole ${ctx.info.version}`),
-        h('p', { class: 'dim small', style: 'margin-top:6px' }, 'Update with ', h('code', null, 'abyssconsole self-update'), ' in a terminal on the laptop. Forgot the password? Run ', h('code', null, 'abyssconsole passwd'), ' there.'),
+    h('div', { class: 'columns' }, general, password, sharing,
+      h('div', { class: 'section' }, h('h2', null, `AbyssConsole ${ctx.info.version}`),
+        h('p', { class: 'dim small' }, 'Update with ', h('code', null, 'abyssconsole self-update'), ' in a terminal on the laptop. Forgot the password? Run ', h('code', null, 'abyssconsole passwd'), ' there.'),
         h('p', { class: 'dim small' }, 'Uploads and downloads go to ', h('code', null, ctx.info.downloads), '.'))));
 }

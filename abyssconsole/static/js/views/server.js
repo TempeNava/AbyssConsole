@@ -1,6 +1,6 @@
 // One server: the header with power buttons, the tab bar and the active tab.
 import { get, post } from '../api.js';
-import { h, clear, attempt, confirmBox, toast, copyText, icon, loaderName, serverBadge, moreButton, STATE_TEXT } from '../ui.js';
+import { h, clear, attempt, confirmBox, toast, copyText, icon, loaderName, serverBadge, STATE_TEXT } from '../ui.js';
 import * as performance_ from '../tabs/performance.js';
 import * as scheduler from '../tabs/scheduler.js';
 import * as overview from '../tabs/overview.js';
@@ -55,7 +55,7 @@ export function mount(el, ctx, name, tab) {
   const content = h('div', null, h('div', { class: 'empty' }, 'Loading...'));
   const badge = h('span', { class: 'count', hidden: true });
   const item = (href, ico, label, extra, on) => h('a', { href, title: label, 'aria-current': on ? 'page' : null }, icon(ico), h('span', null, label), extra);
-  const fold = h('button', { type: 'button', class: 'fold', title: 'Collapse or open the menu' }, icon('fold'), h('span', null, 'Collapse'));
+  const fold = h('button', { type: 'button', class: 'fold', title: 'Collapse or open the menu' }, icon('collapse'), h('span', null, 'Collapse'));
   const files = `#/files/${encodeURIComponent(name)}`;
   const side = h('nav', { class: 'side', 'aria-label': 'Server sections' },
     GROUPS.map(([group, ids]) => h('div', { class: 'group', role: 'group', 'aria-label': group }, h('b', null, group),
@@ -99,17 +99,17 @@ export function mount(el, ctx, name, tab) {
     const state = data.state, up = state === 'active' || state === 'activating', stopping = state === 'deactivating';
     if (header.contains(document.activeElement)) return; // a redraw would take the keyboard focus away
     const button = (label, cls, onclick) => h('button', { class: `btn ${cls}`, onclick }, label);
-    const force = button('Force close', 'quiet', forceClose);
-    const more = () => moreButton('More actions', [['Restart', () => power('restart')], ['Force close (kill)', forceClose, 'danger']]);
+    const running = up || stopping;
+    const force = h('button', { class: 'btn danger', disabled: !running, title: running ? 'Kill the server without saving' : 'Only while the server is running', onclick: forceClose }, 'Force close');
     clear(header).append(h('a', { class: 'btn back', href: '#/', 'aria-label': 'Back to all servers' }, icon('back')),
       serverBadge(data, () => { document.activeElement?.blur(); refresh(); }),
       h('div', { class: 'who' }, h('h1', null, name, h('span', { class: `pill ${state}` }, STATE_TEXT[state] || state)),
         h('div', { class: 'dim' }, [loaderName(data.kind), data.version].filter(Boolean).join(' · ')),
         data.address && h('div', { class: 'dim small' }, 'Java: ', h('span', { class: 'mono' }, data.address))),
       data.address && button('Join', 'primary', () => copyText(data.address)),
-      up ? [button('Stop', 'danger solid', () => power('stop')), more()]
+      up ? [button('Restart', '', () => power('restart')), button('Stop', 'danger solid', () => power('stop')), force]
         : stopping ? [h('button', { class: 'btn', disabled: true }, 'Stopping...'), force]
-        : button(state === 'failed' ? 'Start again' : 'Start', 'start', () => power('start')));
+        : [button(state === 'failed' ? 'Start again' : 'Start', 'start', () => power('start')), force]);
     header.querySelector('.btn.primary')?.setAttribute('title', `Copy ${data.address}`);
     badge.hidden = !data.online;
     if (data.online) badge.textContent = `${data.online.count}/${data.online.max}`;

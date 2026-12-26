@@ -434,6 +434,11 @@ def mods_get(req):
     return mods.listing(req.server)
 
 
+@route("GET", "/api/servers/{name}/modicons")
+def mod_icons(req):
+    return mods.logos(req.server)
+
+
 @route("POST", "/api/servers/{name}/mods")
 def mods_act(req):
     if req.body.get("action") == "add":

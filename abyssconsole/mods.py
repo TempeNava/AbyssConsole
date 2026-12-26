@@ -1,4 +1,6 @@
 """The mods folder: list, switch on and off, remove."""
+import base64
+import json
 import re
 import zipfile
 
@@ -41,6 +43,40 @@ def listing(server):
         ids = _mod_ids(f)
         mod["configs"] = [path for key, path in found if key in ids]
     return sorted(mods, key=lambda m: m["name"].lower())
+
+
+def _logo(jar):
+    """The mod's own picture: the one Forge or Fabric names, else the jar's pack.png."""
+    with zipfile.ZipFile(jar) as z:
+        names = set(z.namelist())
+        wanted = []
+        for toml in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+            if toml in names:
+                wanted += re.findall(r"^\s*logoFile\s*=\s*[\"']([^\"']+)", z.read(toml).decode(errors="replace"), re.M)
+        if "fabric.mod.json" in names:
+            try:
+                icon = json.loads(z.read("fabric.mod.json"), strict=False).get("icon")
+            except (ValueError, AttributeError):
+                icon = None
+            wanted += list(icon.values())[-1:] if isinstance(icon, dict) else [icon]
+        for name in [*wanted, "pack.png", "logo.png"]:
+            if isinstance(name, str) and name.lstrip("/") in names and z.getinfo(name.lstrip("/")).file_size <= 300_000:
+                data = z.read(name.lstrip("/"))
+                if data.startswith(b"\x89PNG"):
+                    return "data:image/png;base64," + base64.b64encode(data).decode()
+    return None
+
+
+def logos(server):
+    found, total = {}, 0
+    for mod in listing(server):
+        try:
+            logo = _logo(server.data / "mods" / mod["file"])
+        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+            continue  # a damaged or unusual jar just has no picture
+        if logo and total + len(logo) <= 12_000_000:
+            found[mod["file"]], total = logo, total + len(logo)
+    return found
 
 
 def act(server, action, filename):

@@ -1,4 +1,4 @@
-import { clock, dayMonth } from '../ui.js';
+import { clock, dayMonth, when } from '../ui.js';
 
 // Small hand-made SVG charts. Colours come from CSS (see .chart in app.css), so both themes work.
 const NS = 'http://www.w3.org/2000/svg';
@@ -8,6 +8,26 @@ const svg = (tag, attrs = {}, ...kids) => {
   el.append(...kids);
   return el;
 };
+// A box beside the mouse (or finger). `text(event, box)` says what to show; box is the chart's place on screen.
+export function follow(root, text, leave) {
+  let tip;
+  const gone = () => { tip?.remove(); tip = null; removeEventListener('hashchange', gone); leave?.(); };
+  const move = (e) => {
+    const words = text(e, root.getBoundingClientRect());
+    if (!words) return gone();
+    if (!tip) { tip = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'hover-box' })); addEventListener('hashchange', gone); }
+    tip.textContent = words;
+    const left = e.clientX + 14 + tip.offsetWidth > innerWidth ? e.clientX - 14 - tip.offsetWidth : e.clientX + 14;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${Math.max(4, e.clientY - tip.offsetHeight - 10)}px`;
+  };
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerdown', move);
+  root.addEventListener('pointerleave', gone);
+  // a redraw replaces the chart under a still mouse: do not leave its box behind
+  const watch = setInterval(() => { if (tip && !root.isConnected) gone(); if (!root.isConnected) clearInterval(watch); }, 1000);
+}
+
 const W = 640, PAD = { l: 38, r: 8, t: 8, b: 22 };
 
 function frame(height, yMax, ticks, format) {
@@ -28,7 +48,10 @@ export function barChart({ values, labels, titles, highlight = -1, height = 170,
   const slot = (W - PAD.l - PAD.r) / values.length, plot = height - PAD.t - PAD.b;
   values.forEach((v, i) => {
     const h = plot * v / top;
-    root.append(svg('rect', { x: PAD.l + i * slot + slot * 0.15, y: PAD.t + plot - h, width: slot * 0.7, height: h, class: i === highlight ? 'col hi' : 'col' }, svg('title', {}, titles[i])));
+    const bar = svg('rect', { x: PAD.l + i * slot + slot * 0.15, y: PAD.t + plot - h, width: slot * 0.7, height: h, class: i === highlight ? 'col hi' : 'col' });
+    const hit = svg('rect', { x: PAD.l + i * slot, y: PAD.t, width: slot, height: plot, fill: 'transparent' }); // short bars are still easy to point at
+    follow(hit, () => titles[i]);
+    root.append(bar, hit);
     if (i % every === 0) root.append(svg('text', { x: PAD.l + i * slot + slot / 2, y: height - 6, 'text-anchor': 'middle' }, labels[i]));
   });
   return root;
@@ -47,6 +70,14 @@ export function lineChart({ points, height = 170, yMax, format = (v) => Math.rou
   let d = '';
   real.forEach(([t, v], i) => { d += i ? (step ? `H${x(t)}V${y(v)}` : `L${x(t)} ${y(v)}`) : `M${x(t)} ${y(v)}`; });
   root.append(svg('path', { d, class: 'line' }));
+  const dot = svg('circle', { r: 4, class: 'dot', visibility: 'hidden' });
+  root.append(dot);
+  follow(root, (e, box) => {
+    const t = t0 + ((e.clientX - box.left) / box.width * W - PAD.l) / (W - PAD.l - PAD.r) * (t1 - t0);
+    const p = real.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
+    dot.setAttribute('cx', x(p[0])); dot.setAttribute('cy', y(p[1])); dot.setAttribute('visibility', 'visible');
+    return `${when(p[0])}: ${format(p[1])}`;
+  }, () => dot.setAttribute('visibility', 'hidden'));
   const fmt = t1 - t0 > 172800 ? dayMonth : clock;
   root.append(svg('text', { x: PAD.l, y: height - 6 }, fmt(t0)), svg('text', { x: W - PAD.r, y: height - 6, 'text-anchor': 'end' }, fmt(t1)));
   return root;

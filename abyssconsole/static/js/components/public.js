@@ -1,6 +1,6 @@
 // The page visitors see: only what the owner ticked in Settings.
 import { get, post } from '../api.js';
-import { h, clear, lamp, hm, duration, attempt, copyText, selecting, confirmBox, STATE_TEXT } from '../ui.js';
+import { h, clear, hm, duration, attempt, copyText, selecting, confirmBox, loaderName, loaderGlyph, STATE_TEXT } from '../ui.js';
 import * as statistics from '../tabs/statistics.js';
 
 export const hue = (text) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
@@ -22,7 +22,7 @@ export function mountPublic(box) {
     return parts;
   }
 
-  const press = (s, action, label, ask) => h('button', { class: `btn ${action === 'start' ? 'primary' : ''}`, onclick: async (e) => {
+  const press = (s, action, label, ask) => h('button', { class: `btn ${action === 'start' ? 'primary' : action === 'stop' ? 'danger' : ''}`, onclick: async (e) => {
     if (ask && !await confirmBox(`${label}?`, ask, label)) return;
     e.target.disabled = true;
     await attempt(() => post('/api/public/action', { name: s.name, action }), action === 'start' ? 'Starting. This takes a few minutes.' : 'Done');
@@ -36,9 +36,10 @@ export function mountPublic(box) {
       s.can_restart && press(s, 'restart', 'Restart', 'Only works while nobody is playing.'),
       s.can_stop && press(s, 'stop', 'Stop', 'The server goes offline.')].filter(Boolean);
     clear(parts.body).append(
-      h('h2', null, s.name),
-      h('div', { class: 'status' }, s.state && lamp(s.state), s.state && (STATE_TEXT[s.state] || s.state),
-        s.perf?.uptime != null && `for ${duration(s.perf.uptime)}`, s.perf?.tps != null && `, ${s.perf.tps.toFixed(1)} TPS`),
+      h('div', { class: 'pub-head' }, s.kind && h('div', { class: 'badge' }, s.icon ? h('img', { src: s.icon, alt: '' }) : loaderGlyph(s.kind)),
+        h('div', { class: 'grow' }, h('h2', null, s.name, s.state && h('span', { class: `pill ${s.state}` }, STATE_TEXT[s.state] || s.state)),
+          h('div', { class: 'dim' }, [s.kind && loaderName(s.kind), s.version, s.perf?.uptime != null && `up ${duration(s.perf.uptime)}`,
+            s.perf?.tps != null && `${s.perf.tps.toFixed(1)} TPS`].filter(Boolean).join(' · ')))),
       s.address && h('div', { class: 'address' }, h('code', null, s.address), h('button', { class: 'btn primary', onclick: () => copyText(s.address) }, 'Copy address')),
       (buttons.length > 0 || s.map) && h('div', { class: 'row', style: 'margin-top:18px' }, buttons,
         s.map && h('a', { class: 'btn', href: s.map, target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Open the live map')),
