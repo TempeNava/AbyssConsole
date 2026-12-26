@@ -149,7 +149,7 @@ def cmd_backup(a):
 
 def cmd_backups(a):
     for b in backups.listing(pick(a.name)):
-        print(f"{b['name']:<44}{human_bytes(b['size']):>10}  {time.strftime('%F %H:%M', time.localtime(b['time']))}")
+        print(f"{b['name']:<44}{human_bytes(b['size']):>10}  {time.strftime('%d/%m/%Y %H:%M', time.localtime(b['time']))}")
 
 
 def cmd_restore(a):

@@ -1,3 +1,5 @@
+import { clock, dayMonth } from '../ui.js';
+
 // Small hand-made SVG charts. Colours come from CSS (see .chart in app.css), so both themes work.
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => {
@@ -45,7 +47,7 @@ export function lineChart({ points, height = 170, yMax, format = (v) => Math.rou
   let d = '';
   real.forEach(([t, v], i) => { d += i ? (step ? `H${x(t)}V${y(v)}` : `L${x(t)} ${y(v)}`) : `M${x(t)} ${y(v)}`; });
   root.append(svg('path', { d, class: 'line' }));
-  const fmt = (t) => new Date(t * 1000).toLocaleString([], t1 - t0 > 172800 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' });
+  const fmt = t1 - t0 > 172800 ? dayMonth : clock;
   root.append(svg('text', { x: PAD.l, y: height - 6 }, fmt(t0)), svg('text', { x: W - PAD.r, y: height - 6, 'text-anchor': 'end' }, fmt(t1)));
   return root;
 }

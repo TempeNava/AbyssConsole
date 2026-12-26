@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { h, clear, bytes, duration, copyText, selecting, attempt, confirmBox, when, STATE_TEXT } from '../ui.js';
+import { h, clear, bytes, duration, copyText, selecting, attempt, confirmBox, when, loaderName, STATE_TEXT } from '../ui.js';
 
 export function mount(el, data) {
   const root = h('div');
@@ -45,9 +45,9 @@ export function mount(el, data) {
       h('div', { class: 'grid2', style: 'gap:36px' },
         h('div', { class: 'section' }, h('h2', null, 'Right now'), ledger([
           ['Status', STATE_TEXT[d.state] || d.state], up && ['Players', players], up && d.tps != null && ['Speed', `${d.tps} ticks per second (${d.mspt} ms per tick)`],
-          up && d.usage?.memory && ['Memory used', `${d.usage.memory}, CPU ${d.usage.cpu}`], up && ['Running for', duration(d.uptime)]])),
+          up && d.usage?.memory && ['Memory used', d.usage.memory], up && ['Running for', duration(d.uptime)]])),
         h('div', { class: 'section' }, h('h2', null, 'Details'), ledger([
-          ['Game', d.kind || '-'], ['Memory limit', d.memory || '-'], ['Game port', d.game], d.map && ['Live map', h('a', { href: d.map, target: '_blank', rel: 'noopener' }, d.map)],
+          ['Game', [loaderName(d.kind), d.version].filter(Boolean).join(' ') || '-'], ['Memory limit', d.memory || '-'], ['Game port', d.game], d.map && ['Live map', h('a', { href: d.map, target: '_blank', rel: 'noopener' }, d.map)],
           disk.world != null && ['World size', bytes(disk.world)], disk.backups != null && ['Backups', bytes(disk.backups)], disk.total != null && ['Whole server folder', bytes(disk.total)]]))));
   }
   draw(data);

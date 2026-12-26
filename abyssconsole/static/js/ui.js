@@ -1,3 +1,4 @@
+import { post } from './api.js';
 // Small helpers for building the page without innerHTML, so names from servers can never run as code.
 // Let append() ignore null and false, so `cond && element` works anywhere and never prints "false".
 const nativeAppend = Element.prototype.append;
@@ -33,9 +34,14 @@ export function duration(seconds) {
   return d ? `${d} d ${hr} h` : hr ? `${hr} h ${m} min` : `${m} min`;
 }
 
-export function when(epoch) {
-  return new Date(epoch * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-}
+// Estonian style everywhere: dd/mm/yyyy and a 24-hour clock, whatever language the browser uses.
+const two = (n) => String(n).padStart(2, '0');
+export const dayMonth = (epoch) => { const d = new Date(epoch * 1000); return `${two(d.getDate())}/${two(d.getMonth() + 1)}`; };
+export const date = (epoch) => `${dayMonth(epoch)}/${new Date(epoch * 1000).getFullYear()}`;
+export const clock = (epoch, seconds) => { const d = new Date(epoch * 1000); return `${two(d.getHours())}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ''}`; };
+export const when = (epoch) => `${date(epoch)} ${clock(epoch)}`;
+// "2026-12-25" inside any text, such as a log or backup file name, becomes 25/12/2026. For display only.
+export const isoDates = (text) => String(text).replace(/(\d{4})-(\d\d)-(\d\d)/g, '$3/$2/$1');
 
 export const STATE_TEXT = { active: 'Online', activating: 'Starting', deactivating: 'Stopping', inactive: 'Stopped', failed: 'Crashed' };
 export const lamp = (state) => h('span', { class: `lamp ${state}`, title: STATE_TEXT[state] || state, role: 'img', 'aria-label': STATE_TEXT[state] || state });
@@ -122,6 +128,56 @@ export function hm(seconds) {
   return h ? `${h.toLocaleString()} h ${m} min` : `${m} min`;
 }
 export const num = (n) => (n == null ? '-' : Number(n).toLocaleString());
+
+// A row of buttons where one is chosen. `options` is [[value, label]].
+export function segmented(label, options, value, onchange) {
+  const row = h('div', { class: 'seg', role: 'group', 'aria-label': label }, options.map(([v, text]) =>
+    h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === value), onclick: () => {
+      for (const b of row.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(v)));
+      onchange(v);
+    } }, text)));
+  return row;
+}
+
+export const icon = (name) => h('i', { class: `ico ${name}`, 'aria-hidden': 'true' });
+export const loaderName = (kind) => (kind || '').replace('AUTO_', '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+export const loaderGlyph = (kind) => h('i', { class: `glyph ${/^(VANILLA|PAPER|FABRIC|FORGE|NEOFORGE)$/.test(kind) ? kind.toLowerCase() : 'modpack'}`, 'aria-hidden': 'true' });
+
+// The three dots: a small menu under the button. `items` is [[label, onclick, class]].
+export function moreButton(label, items) {
+  const button = h('button', { class: 'btn kebab', type: 'button', 'aria-label': label, title: label, 'aria-haspopup': 'menu' }, '⋮');
+  button.addEventListener('click', () => {
+    const close = (refocus) => { menu.remove(); removeEventListener('pointerdown', outside, true); removeEventListener('hashchange', close); removeEventListener('scroll', close, true); if (refocus === true) button.focus(); };
+    const outside = (e) => { if (!menu.contains(e.target)) close(); };
+    const menu = h('div', { class: 'menu', role: 'menu', onkeydown: (e) => e.key === 'Escape' && close(true) },
+      items.map(([text, run, cls]) => h('button', { type: 'button', role: 'menuitem', class: cls || '', onclick: () => { close(); run(); } }, text)));
+    document.body.append(menu);
+    const at = button.getBoundingClientRect();
+    menu.style.top = `${Math.min(at.bottom + 4, innerHeight - menu.offsetHeight - 8)}px`;
+    menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
+    addEventListener('pointerdown', outside, true); addEventListener('hashchange', close); addEventListener('scroll', close, true);
+    menu.querySelector('button').focus();
+  });
+  return button;
+}
+
+// The server's own icon (the one Minecraft shows in its server list), or the loader's symbol. A click changes it.
+export function serverBadge(s, changed) {
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    const file = pick.files[0];
+    pick.value = '';
+    if (!file) return;
+    await attempt(async () => {
+      const image = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture.'); });
+      const canvas = h('canvas', { width: 64, height: 64 }), side = Math.min(image.width, image.height);
+      canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 64, 64);
+      await post(`/api/servers/${s.name}/icon`, { png: canvas.toDataURL('image/png').split(',')[1] });
+      changed?.();
+    }, 'Icon saved. Players see it after the next restart.');
+  } });
+  return h('span', { class: 'badge-wrap' }, h('button', { type: 'button', class: 'badge', title: 'Change server icon', 'aria-label': `Change the icon of ${s.name}`, onclick: () => pick.click() },
+    s.icon ? h('img', { src: `/api/servers/${s.name}/icon?v=${s.icon}`, alt: '' }) : loaderGlyph(s.kind)), pick);
+}
 
 // True while text inside el is selected. Redrawing it then would drop the selection.
 export const selecting = (el) => !getSelection().isCollapsed && el.contains(getSelection().anchorNode);

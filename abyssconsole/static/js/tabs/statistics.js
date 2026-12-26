@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { h, clear, hm, num, when } from '../ui.js';
+import { h, clear, hm, num, when, isoDates } from '../ui.js';
 import { barChart, lineChart } from '../components/charts.js';
 
 const RANGES = [[1, 'Last 24 hours'], [7, 'Last 7 days'], [30, 'Last 30 days'], [0, 'Everything recorded']];
@@ -33,12 +33,12 @@ export function mount(el, data) {
         h('div', { class: 'ledger', style: 'margin-top:14px' },
           a.peak_time && h('div', null, h('span', null, 'Busiest moment'), h('span', null, `${a.peak_players} players, ${when(a.peak_time)}`)),
           a.busiest_hour != null && h('div', null, h('span', null, 'Busiest hour of the day'), h('span', null, `${String(a.busiest_hour).padStart(2, '0')}:00`)),
-          a.busiest_day && h('div', null, h('span', null, 'Busiest day'), h('span', null, `${a.busiest_day.date}, ${hm(a.busiest_day.seconds)}`)),
+          a.busiest_day && h('div', null, h('span', null, 'Busiest day'), h('span', null, `${isoDates(a.busiest_day.date)}, ${hm(a.busiest_day.seconds)}`)),
           a.longest && h('div', null, h('span', null, 'Longest session'), h('span', null, `${a.longest.name}, ${hm(a.longest.seconds)}`)),
           a.new_players.length > 0 && h('div', null, h('span', null, 'New players'), h('span', null, a.new_players.join(', '))))),
       section('When people play', h('p', { class: 'hint' }, 'Minutes of play in each hour of the day, all players added up.'),
         barChart({ values: hours, labels, titles: hours.map((m, i) => `${labels[i]}:00, ${m} min`), highlight: a.busiest_hour ?? -1, every: 3, label: 'Play time by hour of the day', format: (v) => `${Math.round(v)}m` })),
-      section('Play time per day', barChart({ values: dayKeys.map((k) => Math.round((dayMap[k] || 0) / 60)), labels: dayKeys.map((k) => k.slice(8)), titles: dayKeys.map((k) => `${k}, ${hm(dayMap[k] || 0)}`),
+      section('Play time per day', barChart({ values: dayKeys.map((k) => Math.round((dayMap[k] || 0) / 60)), labels: dayKeys.map((k) => k.slice(8)), titles: dayKeys.map((k) => `${isoDates(k)}, ${hm(dayMap[k] || 0)}`),
         every: shown > 14 ? 3 : 1, label: 'Play time per day', format: (v) => `${Math.round(v)}m` })),
       section('Players online', lineChart({ points: series.map((p) => [p[0], p[1]]), step: true, label: 'Players online over time' })),
       series.some((p) => p[2] != null) && section('Server speed', h('p', { class: 'hint' }, '20 is perfect. Below 20 the game runs slower than real time.'),

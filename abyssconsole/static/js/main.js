@@ -58,7 +58,7 @@ function drawRail() {
     h('nav', null,
       h('div', { class: 'group' }, 'Servers'),
       ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, h('span', { class: 'letter', 'aria-hidden': 'true' }, s.name[0].toUpperCase()), lamp(s.state), label(s.name), h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
-      link('#/new', icon('new'), label('New server'))),
+      link('#/new', icon('new'), label('New'))),
     h('footer', null, link('#/files', icon('files'), label('Files')), link('#/discord', icon('discord'), label('Discord')), link('#/settings', icon('settings'), label('Settings')),
       h('button', { class: 'btn quiet', title: 'Log out', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, icon('logout'), label('Log out'))));
 }

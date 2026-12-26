@@ -3,13 +3,15 @@
 A handler takes a `Req` and returns something JSON-friendly (or a FileResponse).
 Raise ApiError for a mistake the user should see.
 """
+import base64
 import re
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (__version__, backups, config, configs, discordlink, downloads, extras, files as fm, icons, inventory, jobs, packsearch, lifecycle, logs, mods, options, packs, players, public, servers,
-               stats, update, world, worldstats)
+from . import (__version__, backups, config, configs, discordlink, downloads, extras, files as fm, icons, inventory, jobs, packsearch, lifecycle, logs, mods, monitor, options, packs, players, public, servers,
+               stats, tasks, update, world, worldstats)
 from .util import ApiError, ctl, is_safe_filename, tailscale_ip
 
 ROUTES = []  # (method, compiled pattern, handler)
@@ -258,6 +260,63 @@ def command(req):
 def log_view(req):
     return {"sources": logs.sources(req.server),
             "text": logs.read(req.server, req.query.get("key", "live"), min(int(req.query.get("lines", 400)), 2000))}
+
+
+@route("GET", "/api/servers/{name}/icon")
+def icon_get(req):
+    path = req.server.data / "server-icon.png"
+    if not path.is_file():
+        raise ApiError(404, "No icon.")
+    return FileResponse(path, path.name)
+
+
+@route("POST", "/api/servers/{name}/icon")
+def icon_set(req):
+    try:
+        raw = base64.b64decode(str(req.body.get("png", "")), validate=True)
+    except ValueError:
+        raw = b""
+    # Minecraft wants exactly a 64x64 PNG: the size sits at a fixed place in the header
+    if raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[16:24] != (64).to_bytes(4, "big") * 2 or len(raw) > 100_000:
+        raise ApiError(400, "The icon must be a 64 by 64 PNG.")
+    tmp = req.server.data / "server-icon.png.tmp"
+    tmp.write_bytes(raw)
+    tmp.replace(req.server.data / "server-icon.png")
+    return {"ok": True}
+
+
+@route("GET", "/api/servers/{name}/perf")
+def perf(req):
+    since = req.query.get("since", "")
+    state = req.server.shown_state()
+    return {"points": monitor.history(req.server.name, int(since) if since.isdigit() else 0), "state": state,
+            "uptime": stats._uptime(req.server) if state in ("active", "activating") else None,
+            "memory": req.server.env.get("MEMORY", "")}
+
+
+@route("GET", "/api/servers/{name}/tasks")
+def task_list(req):
+    data = tasks.read(req.server)
+    now = time.time()
+    return {"tasks": [{**t, "next": tasks.next_run(t, now)} for t in data["tasks"]], "auto": data["auto"]}
+
+
+@route("POST", "/api/servers/{name}/tasks")
+def task_save(req):
+    tasks.save(req.server, req.body)
+    return {"ok": True}
+
+
+@route("POST", "/api/servers/{name}/rmtask")
+def task_remove(req):
+    tasks.delete(req.server, str(req.body.get("id", "")))
+    return {"ok": True}
+
+
+@route("POST", "/api/servers/{name}/autobackup")
+def auto_backup(req):
+    tasks.save_auto(req.server, req.body)
+    return {"ok": True}
 
 
 @route("GET", "/api/servers/{name}/why")

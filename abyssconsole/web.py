@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlparse
 
-from . import api, config, files, public
+from . import api, config, files, monitor, public
 from .util import ApiError, is_safe_filename
 
 STATIC = Path(__file__).parent / "static"
@@ -231,4 +231,5 @@ def serve(host=None, port=None):
     httpd = ThreadingHTTPServer((host or conf.get("host", "0.0.0.0"), port or conf["port"]), Handler)
     httpd.daemon_threads = True
     print(f"Panel running on http://{httpd.server_address[0]}:{httpd.server_address[1]}", flush=True)
+    monitor.start()
     httpd.serve_forever()

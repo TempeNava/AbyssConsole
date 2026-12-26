@@ -121,6 +121,58 @@ try:
     ok(call("/api/servers/old/restore", {"file": "../../etc/passwd"})[0] == 404, "restore traversal refused")
     (H / "old/data/world/level.dat").write_text("CHANGED")
     call("/api/servers/old/restore", {"file": b[0]["name"]}); ok(jobs_done()["state"] == "done" and (H / "old/data/world/level.dat").read_text() == "L", "restore brings the world back")
+    # server icon: only a real 64x64 PNG is written
+    png = lambda side: base64.b64encode(b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + side.to_bytes(4, "big") * 2 + b"x" * 20).decode()
+    ok(call("/api/servers/old/icon", {"png": png(128)})[0] == 400 and call("/api/servers/old/icon", {"png": "!!"})[0] == 400, "wrong icon refused")
+    ok(call("/api/servers/old/icon", {"png": png(64)})[0] == 200 and call("/api/servers/old")[1]["icon"] > 0, "icon saved")
+    (H / "old/data/server-icon.png").unlink()
+    # performance graph, scheduled tasks, automatic backups
+    st, p = call("/api/servers/old/perf"); ok(st == 200 and p["memory"] == "9G" and "points" in p, "performance route answers")
+    good = {"name": "night", "repeat": "daily", "time": "04:00", "steps": [{"type": "say", "value": "bye"}, {"type": "restart"}]}
+    ok(call("/api/servers/old/tasks", good)[0] == 200, "task saved")
+    t = call("/api/servers/old/tasks")[1]["tasks"][0]; ok(t["next"] > time.time() and t["steps"][0]["value"] == "bye", "task has its next run")
+    for bad_task in ({**good, "time": "25:00"}, {**good, "steps": []}, {**good, "steps": [{"type": "command", "value": "a\nb"}]},
+                     {**good, "repeat": "start"}, {**good, "repeat": "interval", "every": "1", "unit": "minutes"},
+                     {**good, "steps": [{"type": "wait", "value": 400}, {"type": "wait", "value": 400}]}):
+        ok(call("/api/servers/old/tasks", bad_task)[0] == 400, f"bad task refused: {bad_task}")
+    ok(call("/api/servers/old/rmtask", {"id": t["id"]})[0] == 200 and not call("/api/servers/old/tasks")[1]["tasks"], "task deleted")
+    ok(call("/api/servers/old/autobackup", {"enabled": True, "hours": 6, "keep": 0})[0] == 400, "keeping no backups refused")
+    c = subprocess.run([sys.executable, "-c", r'''
+import time
+from datetime import datetime
+from abyssconsole import jobs, monitor, servers, tasks
+s = servers.get("old"); s.backups_dir.mkdir(exist_ok=True)
+def wait():
+    while jobs.is_busy("old"): time.sleep(.05)
+had = set(s.backups_dir.glob("*"))
+(s.backups_dir / "manual-keep.tar.gz").write_text("m")
+for n in range(3): (s.backups_dir / f"auto-2000-01-0{n+1}.tar.gz").write_text("a")
+tasks.auto_backup(s, 2, print)
+left = sorted(f.name for f in s.backups_dir.glob("auto-*"))
+assert len(left) == 2 and left[0] == "auto-2000-01-03.tar.gz" and (s.backups_dir / "manual-keep.tar.gz").exists(), left
+noon = datetime(2030, 5, 1, 12, 0).timestamp()
+daily = {"enabled": True, "repeat": "daily", "time": "12:00", "since": noon - 100, "last": 0}
+assert tasks.next_run(daily, noon + 5) == noon                                  # due
+assert tasks.next_run({**daily, "last": noon + 5}, noon + 10) == noon + 86400   # ran today
+assert tasks.next_run(daily, noon + 7200) == noon + 86400                       # laptop was asleep
+assert tasks.next_run({**daily, "since": noon + 60}, noon + 70) == noon + 86400 # made after today's time
+once = {**daily, "repeat": "once", "date": "2030-05-01"}
+assert tasks.next_run(once, noon) == noon and tasks.next_run({**once, "last": noon}, noon + 5) is None
+tasks.save(s, {"name": "i", "repeat": "interval", "every": 1, "unit": "hours", "steps": [{"type": "backup"}]})
+tasks.tick(s, now=time.time() + 10); assert not jobs.is_busy("old")
+tasks.tick(s, now=time.time() + 3700); wait()
+assert jobs.recent()[-1]["state"] == "done", jobs.recent()[-1]
+tasks.delete(s, tasks.read(s)["tasks"][0]["id"])
+for n in set(s.backups_dir.glob("*")) - had: n.unlink()
+monitor._last_cpu.clear()
+assert monitor.parse_stats("x", "900%|1GiB / 9GiB|0", 10) is None
+cpu, mb = monitor.parse_stats("x", "900%|1GiB / 9GiB|5000000000", 15)
+import os
+assert mb == 1024 and cpu == round(100 / os.cpu_count(), 1), (cpu, mb)
+assert monitor.parse_stats("y", "8.0%|500MB / 9GB", 1)[1] == 477
+print("tasks-ok")
+'''], env=env, capture_output=True, text=True)
+    ok("tasks-ok" in c.stdout, "scheduler, pruning and CPU parsing: " + c.stderr[-600:])
     with op.open(urllib.request.Request(U + f"/api/servers/old/backup-file?file={b[0]['name']}")) as r: ok(len(r.read()) > 20, "backup download")
     call("/api/servers/old/rmbackup", {"file": b[0]["name"]}); ok(call("/api/servers/old/backups")[1]["items"] == [], "backup deleted")
     ok(call("/api/servers/old/options", {"props": {"motd": "New", "difficulty": "hard"}, "memory": 6, "nightly": {"enabled": True, "time": "04:30", "days": 3}})[0] == 200, "options save")

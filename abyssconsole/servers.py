@@ -136,7 +136,14 @@ class Server:
 
     def brief(self):
         return {"name": self.name, "state": self.shown_state(), "game": self.game, "memory": self.env.get("MEMORY", ""),
-                "kind": self.kind, "managed": self.managed, "address": self.address()}
+                "kind": self.kind, "managed": self.managed, "address": self.address(), "version": self.mc_version(),
+                "path": str(self.base), "icon": self.icon_time()}
+
+    def icon_time(self):
+        try:
+            return int((self.data / "server-icon.png").stat().st_mtime)
+        except OSError:
+            return 0
 
 
 def _load(path):
