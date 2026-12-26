@@ -52,6 +52,8 @@ export function mount(el, ctx, preset) {
     cards.forEach((c, i) => { const on = TYPES[i][0] === id; c.setAttribute('aria-pressed', String(on)); dots.children[i].setAttribute('aria-current', String(on)); });
     const card = cards[TYPES.findIndex(([t]) => t === id)];
     track.scrollTo({ left: card.offsetLeft - (track.clientWidth - card.clientWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    extraTitle.textContent = id === 'paper' ? 'Add extra plugins' : 'Add extra mods';
+    extraLabel.textContent = id === 'paper' ? 'Plugin files (.jar)' : 'Mod files (.jar)';
     drawSteps();
   }
   const typePane = h('div', null,
@@ -117,13 +119,14 @@ export function mount(el, ctx, preset) {
   const javaBox = field('Java', java, 'Picked for you from the Minecraft version. A zip pack sets its own.');
   packVersion.addEventListener('change', () => { java.value = javaFor(packVersion.value); });
   const world = picker({ kind: 'world' }), mods = picker({ kind: 'mod', multiple: true });
+  const extraTitle = h('summary', null, 'Add extra mods'), extraLabel = h('span', null, 'Mod files (.jar)');
   const newWorld = h('div', { class: 'stack' }, field('World seed (optional)', seed), field('World type', levelType));
   const oldWorld = h('div', { class: 'field' }, h('span', null, 'Your world as .tar.gz, with a "world" folder inside'), world.el);
   let importing = false;
   const worldPane = h('div', { class: 'stack' },
     segmented([['new', 'Create new world', newWorld], ['import', 'Import existing world', oldWorld]], (id) => { importing = id === 'import'; }),
     versionBox, packVersionBox, fileBox, newWorld, oldWorld, field('Default game mode', gamemode), javaBox,
-    h('details', null, h('summary', null, 'Add extra mods'), h('div', { class: 'field', style: 'margin-top:12px' }, h('span', null, 'Mod files (.jar)'), mods.el)));
+    h('details', null, extraTitle, h('div', { class: 'field', style: 'margin-top:12px' }, extraLabel, mods.el)));
 
   // ---------- 4: performance ----------
   const name = h('input', { type: 'text', placeholder: 'my-server', autocomplete: 'off', maxLength: 40, oninput: drawSteps });

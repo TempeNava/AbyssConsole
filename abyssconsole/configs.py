@@ -12,7 +12,10 @@ MAX_BYTES = 400_000
 def listing(server):
     """Paths relative to the data folder. Only these can be read or written."""
     data = server.data.resolve()
-    found = [data / "server.properties", *(f for d in FOLDERS for f in (data / d).rglob("*"))]
+    # plugins/ also holds web maps and per-player data by the thousand: only look near the top, and skip those
+    plugins = (f for depth in ("*/*", "*/*/*") for f in (data / "plugins").glob(depth)
+               if not {"web", "data", "userdata", "cache", "libs"} & set(f.relative_to(data / "plugins").parts[1:-1]))
+    found = [data / "server.properties", *(f for d in FOLDERS for f in (data / d).rglob("*")), *plugins]
     return sorted(f.relative_to(data).as_posix() for f in found
                   if f.suffix.lower() in SUFFIXES and f.is_file() and f.resolve().is_relative_to(data)
                   and f.stat().st_size <= MAX_BYTES)

@@ -16,11 +16,12 @@ export function mount(el, ctx) {
 
   function connectForm(d, label) {
     const hook = h('input', { type: 'url', placeholder: d.connected ? 'Keep the saved webhook' : 'https://discord.com/api/webhooks/...', autocomplete: 'off' });
-    const crash = h('input', { type: 'url', placeholder: 'Optional: a separate channel for crash alerts', autocomplete: 'off' });
-    return h('div', { class: 'stack', style: 'max-width:560px' },
-      h('label', { class: 'field' }, h('span', null, 'Webhook link'), hook, h('span', { class: 'hint' }, 'In Discord: channel settings, Integrations, Webhooks, New webhook, Copy webhook URL.')),
-      h('label', { class: 'field' }, h('span', null, 'Crash alert webhook'), crash),
-      h('div', null, h('button', { class: 'btn primary', onclick: async () => { if (await attempt(() => post('/api/discord/connect', { webhook: hook.value, crash_webhook: crash.value }))) { ctx.jobs.refresh(); setTimeout(load, 4000); } } }, label)));
+    const crash = h('input', { type: 'url', placeholder: 'https://discord.com/api/webhooks/...', autocomplete: 'off' });
+    const row = (title, hint, input) => h('label', { class: 'setting' }, h('div', null, h('b', null, title), h('div', { class: 'hint' }, hint)), input);
+    return h('div', null,
+      row('Webhook link', 'In Discord: channel settings, Integrations, Webhooks, New webhook, Copy webhook URL.', hook),
+      row('Crash alert webhook', 'Optional. A separate channel for crash alerts.', crash),
+      h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: async () => { if (await attempt(() => post('/api/discord/connect', { webhook: hook.value, crash_webhook: crash.value }))) { ctx.jobs.refresh(); setTimeout(load, 4000); } } }, label)));
   }
 
   function settingsForm(d) {
@@ -60,7 +61,7 @@ export function mount(el, ctx) {
     const ready = d.connected && d.installed && !d.outdated;
     clear(saveBar);
     clear(root).append(
-      h('div', { class: 'section' },
+      h('div', { class: `section${ready ? '' : ' narrow'}` },
         h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: `lamp ${ready ? 'active' : ''}` }),
           h('b', null, ready ? 'Connected' : d.outdated ? 'The watcher needs an update' : 'Not connected'),
           ready && h('span', { class: 'dim' }, `Watching ${d.watchers.join(', ') || 'nothing yet'}, posting to ${d.webhook}`)),

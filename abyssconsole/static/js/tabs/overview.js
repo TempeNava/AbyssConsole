@@ -36,7 +36,7 @@ export function mount(el, data) {
       d.address
         ? h('div', { class: 'plate' }, h('span', { class: 'label' }, 'Join with'), h('code', null, d.address), h('button', { class: 'btn', onclick: () => copyText(d.address) }, 'Copy'))
         : h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'No join address yet. Tailscale has no IP on this laptop, or the server has no game port.'),
-      d.note && h('div', { class: 'panel', style: 'margin-bottom:24px' }, h('p', { style: 'white-space:pre-wrap' }, d.note),
+      d.note && h('div', { class: 'section' }, h('p', { style: 'white-space:pre-wrap' }, d.note),
         h('button', { class: 'btn', onclick: () => copyText([d.address && `Server: ${d.address}`, d.note, d.map && `Map: ${d.map}`].filter(Boolean).join('\n')) }, 'Copy for friends')),
       d.busy && h('div', { class: 'panel warn', style: 'margin-bottom:24px' }, 'A task is running on this server. See the task list in the corner.'),
       crashed && crash,

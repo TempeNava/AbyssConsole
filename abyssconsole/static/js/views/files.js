@@ -1,6 +1,6 @@
 // File manager for the server folders, Downloads and the trash.
 import { get, post, upload } from '../api.js';
-import { h, clear, attempt, confirmBox, promptBox, bytes, when } from '../ui.js';
+import { h, clear, attempt, confirmBox, promptBox, bytes, when, icon } from '../ui.js';
 
 const TEXT = /\.(toml|json5?|conf|cfg|properties|txt|ya?ml|snbt|log|md|js|zs|sh|ini|csv|mcmeta|bak)$/i;
 
@@ -10,7 +10,7 @@ export function mount(el, ctx, path) {
   const q = (p) => encodeURIComponent(p);
   const body = h('div');
   const parts = path ? path.split('/') : [];
-  const crumbs = h('div', { class: 'row mono' }, h('a', { href: '#/files' }, 'Files'),
+  const crumbs = h('nav', { class: 'row crumbs', 'aria-label': 'Folder path' }, h('a', { href: '#/files' }, 'Files'),
     parts.map((part, i) => ['/', h('a', { href: `#/files/${q(parts.slice(0, i + 1).join('/'))}` }, part)]));
   el.append(h('div', { class: 'head' }, h('h1', null, 'Files')), h('div', { class: 'stack' }, crumbs, body));
 
@@ -43,10 +43,11 @@ export function mount(el, ctx, path) {
 
   function row(item) {
     const full = join(item.name), trash = parts[0] === 'Trash';
+    const kind = icon(item.dir ? 'files' : 'configs');
     const open = item.dir ? () => go(full) : TEXT.test(item.name) && item.size <= 400000 ? () => edit(full) : null;
     const small = (label, onclick, cls = '') => h('button', { class: `btn small ${cls}`, onclick }, label);
     return h('tr', null,
-      h('td', null, open ? h('button', { class: 'sort', onclick: open }, item.dir ? '📁 ' : '📄 ', item.name) : ['📄 ', item.name]),
+      h('td', { class: 'fname' }, open ? h('button', { class: 'sort', onclick: open }, kind, item.name) : h('span', null, kind, item.name)),
       h('td', { class: 'num dim' }, item.dir || item.size == null ? '' : bytes(item.size)),
       h('td', { class: 'num dim' }, item.time ? when(item.time) : ''),
       h('td', null, path && h('div', { class: 'row end' },
@@ -64,7 +65,7 @@ export function mount(el, ctx, path) {
     clear(body).append(h('div', { class: 'stack' }, toolbar(),
       r.items.length ? h('div', { style: 'overflow-x:auto' }, h('table', null, h('tbody', null, r.items.map(row))))
         : h('div', { class: 'empty' }, 'This folder is empty.'),
-      !path && h('p', { class: 'hint' }, 'One folder per server, plus Downloads and Trash. To add mods, open the server, then data, then mods.')));
+      !path && h('p', { class: 'hint' }, 'One folder per server, plus Downloads and Trash. To add mods, open the server, then data, then mods (plugins on a Paper server).')));
   }
   load();
   return () => {};

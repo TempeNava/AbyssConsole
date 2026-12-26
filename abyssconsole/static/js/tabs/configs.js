@@ -10,8 +10,10 @@ export function mount(el, data, ctx) {
   const editor = h('textarea', { class: 'editor', spellcheck: false, disabled: true, 'aria-label': 'File contents', oninput: () => { save.disabled = editor.value === original; } });
   const save = h('button', { class: 'btn primary', disabled: true, onclick: write }, 'Save file');
   const title = h('span', { class: 'mono dim' }, 'Pick a file to edit.');
-  el.append(h('div', { class: 'stack' }, filter, list, title, editor, h('div', { class: 'row' }, save),
-    h('p', { class: 'hint' }, 'The old version is kept as a .bak file. Changes apply after a restart. Some mods rewrite their config when the server stops, so stop it first if a change does not stick.')));
+  el.append(h('div', { class: 'split' },
+    h('div', { class: 'section stack' }, filter, list),
+    h('div', { class: 'section stack' }, h('div', { class: 'row between' }, title, save), editor,
+      h('p', { class: 'hint' }, 'The old version is kept as a .bak file. Changes apply after a restart. Some mods and plugins rewrite their config when the server stops, so stop it first if a change does not stick.'))));
 
   function draw() {
     const q = filter.value.toLowerCase();

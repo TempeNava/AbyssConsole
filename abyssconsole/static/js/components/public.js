@@ -53,7 +53,7 @@ export function mountPublic(box) {
     parts.mods.hidden = !s.mods?.length;
     if (s.mods && parts.mods.dataset.count !== String(s.mods.length)) {
       parts.mods.dataset.count = s.mods.length;
-      clear(parts.mods).append(h('summary', null, `Mods (${s.mods.length})`), h('div', { class: 'modlist' }, s.mods.map((m) => h('div', null, m))));
+      clear(parts.mods).append(h('summary', null, `${s.plugins ? 'Plugins' : 'Mods'} (${s.mods.length})`), h('div', { class: 'modlist' }, s.mods.map((m) => h('div', null, m))));
     }
     parts.toggle.hidden = !s.stats;
   }

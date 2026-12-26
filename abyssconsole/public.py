@@ -8,7 +8,7 @@ from .util import ApiError, tailscale_ip
 
 KEYS = {"status": "Online or offline", "address": "Join address", "players": "Who is online", "note": "Note for players",
         "map": "Live map link", "playtime": "Time played per player", "stats": "The whole statistics screen",
-        "perf": "Speed and uptime", "mods": "Mod list", "start": "Let visitors press Start",
+        "perf": "Speed and uptime", "mods": "Mod or plugin list", "start": "Let visitors press Start",
         "restart": "Let visitors restart it when nobody is online", "stop": "Let visitors stop it when nobody is online"}
 ACTION_GAP = 60  # seconds between two button presses by visitors
 _lock = threading.Lock()
@@ -81,6 +81,8 @@ def view():
             item["perf"] = {"tps": live.get("tps"), "uptime": live.get("uptime")}
         if "mods" in keys:
             item["mods"] = stats._cached(("public-mods", name), 120, lambda: [m["name"] for m in mods.listing(server) if m["enabled"]])
+        if "mods" in keys:
+            item["plugins"] = server.plugins
         if "start" in keys:
             item["can_start"] = state in ("inactive", "failed")
         for action in ("restart", "stop"):

@@ -1,4 +1,4 @@
-"""The mods folder: list, switch on and off, remove."""
+"""The mods folder (plugins on Paper and friends): list, switch on and off, remove."""
 import base64
 import json
 import re
@@ -23,18 +23,24 @@ def _mod_ids(jar):
         ids |= {_plain(i) for i in re.findall(r"\[\[mods\]\][^\[]*?^\s*modId\s*=\s*[\"']([\w-]+)", text, re.M)}
     except (OSError, KeyError, zipfile.BadZipFile):
         pass
+    for manifest in ("plugin.yml", "paper-plugin.yml"):  # a plugin's configs are in plugins/<its name>/
+        try:
+            with zipfile.ZipFile(jar) as z:
+                ids |= {_plain(n) for n in re.findall(r"^name:\s*[\"']?([\w-]+)", z.read(manifest).decode(errors="replace"), re.M)}
+        except (OSError, KeyError, zipfile.BadZipFile):
+            pass
     return ids
 
 
 def _config_id(path):
     """config/create-common.toml and config/create/x.json both belong to "create"."""
-    name = re.sub(r"^(config|defaultconfigs|world/serverconfig)/", "", path)
+    name = re.sub(r"^(config|defaultconfigs|world/serverconfig|plugins)/", "", path)
     name = name.split("/")[0] if "/" in name else name.rsplit(".", 1)[0]
     return _plain(re.sub(r"[-_.](common|server|client)$", "", name))
 
 
 def listing(server):
-    folder = server.data / "mods"
+    folder = server.jar_dir
     files = [f for f in folder.iterdir() if f.is_file() and f.name.endswith((".jar", ".jar" + DISABLED))] if folder.is_dir() else []
     mods = [{"file": f.name, "name": f.name.removesuffix(DISABLED), "enabled": not f.name.endswith(DISABLED),
              "size": f.stat().st_size} for f in files]
@@ -71,7 +77,7 @@ def logos(server):
     found, total = {}, 0
     for mod in listing(server):
         try:
-            logo = _logo(server.data / "mods" / mod["file"])
+            logo = _logo(server.jar_dir / mod["file"])
         except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             continue  # a damaged or unusual jar just has no picture
         if logo and total + len(logo) <= 12_000_000:
@@ -83,7 +89,7 @@ def act(server, action, filename):
     """action: toggle or delete. The file must be one that listing() shows."""
     if not is_safe_filename(filename) or filename not in {m["file"] for m in listing(server)}:
         raise ApiError(404, "No such mod.")
-    path = server.data / "mods" / filename
+    path = server.jar_dir / filename
     if action == "delete":
         path.unlink()
         server.drop_download(filename.removesuffix(DISABLED))

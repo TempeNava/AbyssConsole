@@ -36,6 +36,14 @@ class Server:
         return self.env.get("TYPE", "")
 
     @property
+    def plugins(self):
+        return self.kind in packs.PLUGIN_TYPES
+
+    @property
+    def jar_dir(self):
+        return self.data / ("plugins" if self.plugins else "mods")
+
+    @property
     def managed(self):
         """True when the container itself downloads the pack (CurseForge/Modrinth)."""
         return self.kind in MANAGED
@@ -137,7 +145,7 @@ class Server:
     def brief(self):
         return {"name": self.name, "state": self.shown_state(), "game": self.game, "memory": self.env.get("MEMORY", ""),
                 "kind": self.kind, "managed": self.managed, "address": self.address(), "version": self.mc_version(),
-                "path": str(self.base), "icon": self.icon_time()}
+                "path": str(self.base), "plugins": self.plugins, "icon": self.icon_time()}
 
     def icon_time(self):
         try:

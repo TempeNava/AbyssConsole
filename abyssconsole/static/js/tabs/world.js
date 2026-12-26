@@ -15,7 +15,7 @@ export function mount(el, data) {
   const note = data.state === 'active' ? null : h('div', { class: 'panel warn', style: 'margin-bottom:22px' }, 'These tools talk to the running game. Start the server first.');
   el.append(note,
     h('div', { class: 'section' }, h('h2', null, 'Pre-generate terrain (Chunky)'),
-      h('p', { class: 'dim' }, 'Creates the world around a point now, so players do not cause lag by exploring. Needs the Chunky mod.'),
+      h('p', { class: 'dim' }, 'Creates the world around a point now, so players do not cause lag by exploring. Needs Chunky (Optional ' + (data.plugins ? 'plugins' : 'mods') + ' in Settings).'),
       h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', null, 'Dimension'), dim), h('label', { class: 'field' }, h('span', null, 'Shape'), shape),
         h('label', { class: 'field' }, h('span', null, 'Centre X'), x), h('label', { class: 'field' }, h('span', null, 'Centre Z'), z), h('label', { class: 'field' }, h('span', null, 'Radius in blocks'), radius)),
       h('div', { class: 'row', style: 'margin-top:14px' },

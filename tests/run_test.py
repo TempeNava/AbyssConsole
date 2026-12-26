@@ -1,5 +1,5 @@
 """End-to-end test with a fake systemctl/podman. Run: python3 tests/run_test.py"""
-import base64, hashlib, http.cookiejar, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
+import base64, hashlib, http.cookiejar, json, os, subprocess, shutil, sys, tempfile, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,7 +60,8 @@ env["ABYSSCONSOLE_MANIFEST_URL"] = (H / "manifest.json").as_uri()  # no real dow
 (H / "old/data/world/stats").mkdir(parents=True); (H / "old/data/world/advancements").mkdir()
 (H / "old/data/usercache.json").write_text(json.dumps([{"name": "Alice", "uuid": "u-1"}, {"name": "Bob", "uuid": "u-2"}]))
 for u, play, deaths in (("u-1", 72000 * 5, 4), ("u-2", 72000, 9)):
-    (H / f"old/data/world/stats/{u}.json").write_text(json.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": play, "minecraft:deaths": deaths, "minecraft:mob_kills": 10, "minecraft:walk_one_cm": 200000}, "minecraft:mined": {"minecraft:stone": 100}}}))
+    (H / f"old/data/world/stats/{u}.json").write_text(json.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": play, "minecraft:deaths": deaths, "minecraft:mob_kills": 10, "minecraft:walk_one_cm": 200000, "minecraft:aviate_one_cm": 100000, "minecraft:damage_dealt": 400, "minecraft:fish_caught": 6}, "minecraft:mined": {"minecraft:stone": 100},
+        "minecraft:killed_by": {"minecraft:creeper": deaths}, "minecraft:killed": {"minecraft:zombie": 7, "create:thing": 3}}}))
 (H / "old/data/world/advancements/u-1.json").write_text(json.dumps({"DataVersion": 1, "minecraft:story/root": {"done": True}, "minecraft:recipes/x": {"done": True}, "create:recipes/y": {"done": True}, "minecraft:story/a": {"done": False}}))
 
 def run(*a, **kw): return subprocess.run([sys.executable, "-m", "abyssconsole", *a], env={**env, **kw.pop("env", {})}, capture_output=True, text=True, cwd=ROOT, **kw)
@@ -134,6 +135,18 @@ try:
         z.writestr("META-INF/mods.toml", 'logoFile="art.png"'); z.writestr("art.png", pic)
     ok(call("/api/servers/old/modicons")[1].get("pic.jar", "").endswith(base64.b64encode(pic).decode()), "mod picture read from its jar")
     (H / "old/data/mods/pic.jar").unlink()
+    # a Paper server keeps its add-ons in plugins/, not mods/
+    q = Q / "old.container"; before = q.read_text(); q.write_text(before.replace("TYPE=FORGE", "TYPE=PAPER"))
+    (H / "old/data/plugins/Essentials/userdata").mkdir(parents=True)
+    with zipfile.ZipFile(H / "old/data/plugins/EssentialsX-2.0.jar", "w") as z:
+        z.writestr("plugin.yml", "name: Essentials\nversion: 2.0\n")
+    (H / "old/data/plugins/Essentials/config.yml").write_text("a: 1\n")
+    (H / "old/data/plugins/Essentials/userdata/x.yml").write_text("a: 1\n")
+    got = call("/api/servers/old/mods")[1]
+    ok([m["file"] for m in got] == ["EssentialsX-2.0.jar"] and got[0]["configs"] == ["plugins/Essentials/config.yml"]
+       and call("/api/servers/old")[1]["plugins"] is True, "plugin server lists plugins and their configs, not player data")
+    ok(call("/api/servers/old/mods", {"action": "delete", "file": "EssentialsX-2.0.jar"})[0] == 200 and not (H / "old/data/plugins/EssentialsX-2.0.jar").exists(), "plugin deleted")
+    q.write_text(before); shutil.rmtree(H / "old/data/plugins")
     # performance graph, scheduled tasks, automatic backups
     st, p = call("/api/servers/old/perf"); ok(st == 200 and p["memory"] == "9G" and "points" in p, "performance route answers")
     good = {"name": "night", "repeat": "daily", "time": "04:00", "steps": [{"type": "say", "value": "bye"}, {"type": "restart"}]}
@@ -195,7 +208,7 @@ print("tasks-ok")
     ok((H / "fresh/data/eula.txt").read_text() == "eula=true\n" and "MODRINTH_PROJECTS=bluemap?:5.3-forge-1.20,simple-voice-chat?,chunky?" in (Q / "fresh.container").read_text(), "EULA written and extra mods requested")
     sys.path.insert(0, str(ROOT)); from abyssconsole import world
     class Unloaded:  # a server whose BlueMap never loaded
-        data = D / "bm"; sent = []
+        data = D / "bm"; sent = []; plugins = False
         def rcon(self, c): self.sent.append(c); return 0, "Incorrect argument for command\nbluemap start<--[HERE]" if c != "bluemap reload" else "ok"
     (D / "bm/config/bluemap").mkdir(parents=True); (D / "bm/config/bluemap/core.conf").write_text("# x\naccept-download: false\n")
     ok("now allowed" in world.bluemap(Unloaded(), "start") and "accept-download: true" in (D / "bm/config/bluemap/core.conf").read_text() and Unloaded.sent[-1] == "bluemap reload", "BlueMap download accepted and reloaded")
@@ -399,6 +412,8 @@ print("tasks-ok")
     w = st["world"]
     ok(s == 200 and st["activity"] is None and st["linked"] is False, "statistics work without the Discord watcher")
     ok([p["name"] for p in w["players"]] == ["Alice", "Bob"] and w["players"][0]["play"] == 18000 and w["players"][0]["advancements"] == 1, "world leaderboard: names, play time, advancements")
+    ok(w["players"][0]["damage_dealt"] == 20 and w["players"][0]["travel"] == {**w["players"][0]["travel"], "On foot": 2.0, "Elytra": 1.0}
+       and w["totals"]["fish"] == 12 and w["top"]["killed_by"] == [["minecraft:creeper", 13]] and w["top"]["mined"] == [["minecraft:stone", 200]], "damage in hearts, travel by kind, server-wide top lists")
     ok(w["totals"]["deaths"] == 13 and any(r["label"] == "Most deaths" and r["name"] == "Bob" for r in w["records"]), "world totals and records")
     ok(call("/api/discord")[1]["installed"] is False, "discord: not installed at first")
     ok(call("/api/discord/settings", {"feed": True})[0] == 409, "discord: settings refused before connecting")

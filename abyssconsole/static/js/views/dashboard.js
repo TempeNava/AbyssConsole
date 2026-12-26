@@ -1,6 +1,6 @@
 import { get, post } from '../api.js';
 import { powerServer } from './server.js';
-import { h, clear, bytes, copyText, loaderName, serverBadge, moreButton, attempt, confirmBox, toast, STATE_TEXT } from '../ui.js';
+import { h, clear, bytes, copyText, loaderName, serverBadge, moreButton, attempt, confirmBox, toast, STATE_TEXT, savedPins, pinnedFirst } from '../ui.js';
 
 export function mount(el, ctx) {
   const tiles = h('div', { class: 'servers' });
@@ -12,14 +12,13 @@ export function mount(el, ctx) {
   const row = (label, used, total, text) => h('div', { style: 'margin-bottom:14px' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', null, label), h('span', { class: 'dim' }, text)), bar(used, total));
 
   let timer, alive = true;
-  // pinned servers come first; remembered in this browser
-  let pins = [];
-  try { pins = JSON.parse(localStorage.getItem('pins')).filter((p) => typeof p === 'string'); } catch { /* none yet */ }
+  let pins = savedPins();
   const pin = (name) => {
     if (pins.includes(name)) pins = pins.filter((p) => p !== name);
     else if (pins.length < 4) pins = [...pins, name];
     else return toast('You can pin 4 servers. Unpin one first.', 'error');
     try { localStorage.setItem('pins', JSON.stringify(pins)); } catch { /* private window */ }
+    ctx.refreshServers(); // the left menu follows the same order
     clearTimeout(timer); draw();
   };
   const kill = async (name) => {
@@ -27,7 +26,7 @@ export function mount(el, ctx) {
     await attempt(() => post(`/api/servers/${name}/kill`), 'Server closed');
   };
   async function draw() {
-    const [servers, sys] = await Promise.all([get('/api/servers'), get('/api/system')]).catch(() => [null, null]);
+    let [servers, sys] = await Promise.all([get('/api/servers'), get('/api/system')]).catch(() => [null, null]);
     if (!alive || !servers) return;
     const online = Object.fromEntries(await Promise.all(servers.filter((s) => s.state === 'active').map(async (s) => [s.name, (await get(`/api/servers/${s.name}`).catch(() => null))?.online])));
     if (!alive) return;
@@ -38,7 +37,7 @@ export function mount(el, ctx) {
       else e.target.disabled = false;
     } }, label);
     pins = pins.filter((p) => servers.some((s) => s.name === p)); // a deleted server frees its pin
-    servers.sort((a, b) => pins.includes(b.name) - pins.includes(a.name));
+    servers = pinnedFirst(servers, pins);
     const card = (s) => {
       const up = s.state === 'active' || s.state === 'activating', players = online[s.name];
       return h('div', { class: 'server-tile' },

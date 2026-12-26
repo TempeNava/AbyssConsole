@@ -121,7 +121,7 @@ def create(ns, log):
         if ns.gamemode:
             env["MODE"] = ns.gamemode
         if ns.mods:
-            packs.add_mods(data, ns.mods, log)
+            packs.add_mods(data, ns.mods, log, "plugins" if env.get("TYPE") in packs.PLUGIN_TYPES else "mods")
         if ns.world:
             packs.put_world(data, ns.world, log)
         _addons(ns, data, env, image)
@@ -169,7 +169,7 @@ def _addons(ns, data, env, image):
     projects = [packs.fit_java(p, image, env.get("VERSION", "")) for p in projects]
     if projects:
         env.update(MODRINTH_PROJECTS=",".join(projects), MODRINTH_DOWNLOAD_DEPENDENCIES="required")
-    config_file = data / "config/bluemap/core.conf"
+    config_file = packs.bluemap_conf(data, env.get("TYPE") in packs.PLUGIN_TYPES)
     if ns.bluemap and not config_file.exists():  # BlueMap renders nothing until this is accepted
         config_file.parent.mkdir(parents=True, exist_ok=True)
         config_file.write_text("accept-download: true\n")

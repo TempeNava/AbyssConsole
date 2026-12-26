@@ -443,7 +443,7 @@ def mod_icons(req):
 def mods_act(req):
     if req.body.get("action") == "add":
         _idle(req.server)
-        packs.add_mods(req.server.data, [_download(req.body.get("file"))], lambda line: None)
+        packs.add_mods(req.server.data, [_download(req.body.get("file"))], lambda line: None, req.server.jar_dir.name)
     else:
         mods.act(req.server, str(req.body.get("action", "")), str(req.body.get("file", "")))
     return {"ok": True}

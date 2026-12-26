@@ -52,7 +52,7 @@ def _switch(server, key, project, on):
         else:
             asked.append(packs.fit_java(project + "?", server.java, server.mc_version()))
             quadlet.set_env(server.file, "MODRINTH_DOWNLOAD_DEPENDENCIES", "required")
-        conf = server.data / "config/bluemap/core.conf"
+        conf = packs.bluemap_conf(server.data, server.plugins)
         if key == "bluemap" and not conf.exists():
             conf.parent.mkdir(parents=True, exist_ok=True)
             conf.write_text("accept-download: true\n")

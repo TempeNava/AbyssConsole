@@ -43,6 +43,12 @@ export const when = (epoch) => `${date(epoch)} ${clock(epoch)}`;
 // "2026-12-25" inside any text, such as a log or backup file name, becomes 25/12/2026. For display only.
 export const isoDates = (text) => String(text).replace(/(\d{4})-(\d\d)-(\d\d)/g, '$3/$2/$1');
 
+// pinned servers come first; remembered in this browser
+export function savedPins() {
+  try { return JSON.parse(localStorage.getItem('pins')).filter((p) => typeof p === 'string'); } catch { return []; }
+}
+export const pinnedFirst = (servers, pins = savedPins()) => [...servers].sort((a, b) => pins.includes(b.name) - pins.includes(a.name));
+
 export const STATE_TEXT = { active: 'Online', activating: 'Starting', deactivating: 'Stopping', inactive: 'Stopped', failed: 'Crashed' };
 export const lamp = (state) => h('span', { class: `lamp ${state}`, title: STATE_TEXT[state] || state, role: 'img', 'aria-label': STATE_TEXT[state] || state });
 

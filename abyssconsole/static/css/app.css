@@ -310,7 +310,7 @@ input[type=text], input[type=password], input[type=number], input[type=url], sel
   .main .section { padding: 16px 14px; }
   .rail { z-index: 48; }
   .rail.open ~ .scrim { display: block; position: fixed; inset: 0; z-index: 46; background: rgba(0,0,0,.6); }
-  .menu-button { position: fixed; left: 14px; bottom: 14px; z-index: 45; background: var(--slab); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
+  .menu-button { position: sticky; top: 8px; z-index: 45; margin-bottom: 10px; background: var(--slab); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
   .tray { bottom: 66px; }
   #toasts { bottom: 70px; }
 }
@@ -585,7 +585,7 @@ p { max-width: 70ch; }
   .rail a.item, .rail footer .btn.quiet { flex-direction: row; justify-content: flex-start; gap: 10px; width: 100% !important; min-height: 42px; margin: 0 0 4px; padding: 6px 10px; text-align: left; }
   .rail a.item .label, .rail footer .label { font-size: .95rem; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
   .rail a.item .letter { width: 22px; text-align: center; flex: none; }
-  .rail a.item .lamp { position: static; margin-left: auto; flex: none; }
+  .rail a.item .lamp { position: static; order: 1; margin-left: auto; flex: none; }
 }
 .cards { columns: 360px 4; }
 
@@ -622,3 +622,38 @@ p { max-width: 70ch; }
   .prefs .side a { border: 0; border-radius: 8px; padding: 0 12px; }
 }
 .ico.lock { --ico: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M5%2011h14v10H5zM8%2011V7a4%204%200%20018%200v4%27/%3E%3C/svg%3E"); }
+
+/* Lists beside their editor, file rows, and narrow screens */
+.split { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 0 18px; align-items: start; }
+.split select { height: min(62vh, 600px); }
+.split .row.between .mono { overflow-wrap: anywhere; min-width: 0; }
+.crumbs a { font-weight: 600; }
+.fname .ico { display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; color: var(--dim); }
+.fname button.sort { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+@media (max-width: 1100px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split select { height: 190px; }
+}
+@media (max-width: 860px) {
+  .hero .actions { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 6px; }
+  .hero .actions .btn { padding-inline: 4px; }
+}
+
+.hero .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+/* mod cards: switch and buttons share the bottom row */
+.main .modgrid .mod > .check { grid-row: 2; grid-column: 1 / 3; align-self: center; margin: 0; }
+.main .modgrid .mod > .acts { grid-row: 2; grid-column: 3; }
+.main .modgrid .mod > .grow { grid-column: 2 / 4; }
+/* wrapped log lines line up after the line number */
+.console > div { padding-left: 3.4em; text-indent: -3.4em; }
+.console > div .ln { text-indent: 0; }
+@media (max-width: 860px) {
+  .hero .actions { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 6px; }
+}
+
+/* Statistics: bar lists, side by side when there is room */
+.rank > div { display: grid; grid-template-columns: minmax(0, 12em) minmax(40px, 1fr) minmax(4.5em, max-content); gap: 12px; align-items: center; padding: 6px 0; }
+.rank > div > :first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.rank > div > :last-child { text-align: right; color: var(--dim); white-space: nowrap; }
+.rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 0 18px; align-items: start; }
+.ledger button.sort { color: var(--lapis); }

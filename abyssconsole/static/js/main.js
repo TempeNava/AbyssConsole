@@ -1,6 +1,6 @@
 // Start-up, the left rail and routing between views.
 import { get } from './api.js';
-import { h, clear, lamp, pref } from './ui.js';
+import { h, clear, lamp, pref, pinnedFirst } from './ui.js';
 import { mountJobs } from './components/jobs.js';
 import * as login from './views/login.js';
 import * as dashboard from './views/dashboard.js';
@@ -60,7 +60,7 @@ function drawRail() {
     h('a', { class: 'brand', href: '#/', title: 'All servers' }, h('i'), label('AbyssConsole')),
     h('nav', null,
       h('div', { class: 'group' }, 'Servers'),
-      ctx.servers.length ? ctx.servers.map((s) => link(`#/server/${s.name}`, h('span', { class: 'letter', 'aria-hidden': 'true' }, s.name[0].toUpperCase()), lamp(s.state), label(s.name), h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
+      ctx.servers.length ? pinnedFirst(ctx.servers).map((s) => link(`#/server/${s.name}`, h('span', { class: 'letter', 'aria-hidden': 'true' }, s.name[0].toUpperCase()), lamp(s.state), label(s.name), h('span', { class: 'meta' }, s.memory))) : h('div', { class: 'hint', style: 'padding:6px 10px' }, 'No servers yet.'),
       link('#/new', icon('new'), label('New'))),
     h('footer', null, link('#/files', icon('files'), label('Files')), link('#/discord', icon('discord'), label('Discord')), link('#/settings', icon('settings'), label('Settings')),
       h('button', { class: 'btn quiet', title: 'Log out', style: 'width:100%;text-align:left', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'X-Panel': '1' } }); start(); } }, icon('logout'), label('Log out'))));

@@ -25,14 +25,14 @@ function cube(icon) {
 
 export function mount(el, data) {
   const url = `/api/servers/${data.name}`;
-  const people = h('div', { class: 'row', style: 'margin-bottom:16px' }), tools = h('div', { class: 'stack' }), body = h('div');
+  const people = h('div', { class: 'row' }), tools = h('div', { class: 'stack' }), body = h('div', null, h('div', { class: 'empty' }, 'Pick a player to see what they carry.'));
   const search = h('input', { type: 'text', placeholder: 'Find an item', 'aria-label': 'Find an item', style: 'max-width:280px', oninput: draw });
   const hidden = new Set(); // mods switched off in the filter
   let uuid = null, sections = [], picked = null, icons = {}, problem = null, canUndo = false;
   let dragged = null, menu = null;
   const suggestions = h('datalist', { id: 'item-ids' });
-  el.append(people, tools, body, suggestions,
-    h('p', { class: 'hint', style: 'margin-top:20px' }, 'Drag items to move them: onto the same item to stack, onto another to swap. Right-click a slot for more. The player must be offline, and backpacks need the server stopped.'));
+  el.append(h('div', { class: 'section stack' }, h('h2', null, 'Players'), people,
+    h('p', { class: 'hint' }, 'Drag items to move them: onto the same item to stack, onto another to swap. Right-click a slot for more. The player must be offline, and backpacks need the server stopped.')), tools, body, suggestions);
 
   const key = (item) => `${item.file}/${item.path.join('/')}`;
   const change = async (body_, done) => {

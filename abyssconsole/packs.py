@@ -37,20 +37,28 @@ def java_image(minecraft_version):
     return "java21" if (minor, patch) >= (20, 5) else "java17" if minor >= 17 else "java8"
 
 
+# server types that run plugins from plugins/ instead of mods from mods/
+PLUGIN_TYPES = ("PAPER", "PURPUR", "SPIGOT", "BUKKIT", "FOLIA", "PUFFERFISH")
+
+
+def bluemap_conf(data, plugins):
+    return data / ("plugins/BlueMap" if plugins else "config/bluemap") / "core.conf"
+
+
 def mod_token(jar_name):
     """The mod's name without version, e.g. BlueMap-5.3-forge-1.20.jar -> bluemap."""
-    return re.split(r"[-_ ](?=\d|forge|neoforge|fabric)", jar_name.lower())[0]
+    return re.split(r"[-_ ](?=\d|forge|neoforge|fabric|bukkit|paper|spigot)", jar_name.lower())[0]
 
 
-def add_mods(data, jars, log):
-    """Copy jars into mods/, replacing older jars of the same mod."""
-    (data / "mods").mkdir(exist_ok=True)
+def add_mods(data, jars, log, folder="mods"):
+    """Copy jars into mods/ or plugins/, replacing older jars of the same one."""
+    (data / folder).mkdir(parents=True, exist_ok=True)
     for jar in jars:
-        for old in (data / "mods").glob("*.jar"):
+        for old in (data / folder).glob("*.jar"):
             if mod_token(old.name) == mod_token(jar.name):
                 old.unlink()
-        shutil.copy2(jar, data / "mods" / jar.name)
-        log(f"Added mod {jar.name}")
+        shutil.copy2(jar, data / folder / jar.name)
+        log(f"Added {folder[:-1]} {jar.name}")
 
 
 def put_world(data, archive, log):
@@ -72,7 +80,7 @@ ADDONS = {"bluemap": ("bluemap", {"bluemap"}), "voice": ("simple-voice-chat", {"
 
 def addon_projects(data, projects):
     """The projects from `projects` whose mod is not in mods/ yet, so nothing gets installed twice."""
-    have = {mod_token(j.name) for j in (data / "mods").glob("*.jar")}
+    have = {mod_token(j.name) for folder in ("mods", "plugins") for j in (data / folder).glob("*.jar")}
     # "?" = skip the mod, do not fail the start, when it has no build for this Minecraft version
     return [p + "?" for p, tokens in ADDONS.values() if p in projects and not tokens & have]
 

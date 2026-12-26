@@ -1,6 +1,7 @@
 """World tools: Chunky pre-generation and BlueMap."""
 import re
 
+from . import packs
 from .util import ApiError
 
 CHUNKY_ACTIONS = {"progress", "pause", "continue", "cancel", "confirm"}
@@ -45,7 +46,7 @@ def bluemap(server, action):
 
 
 def _why_not_loaded(server):
-    conf = server.data / "config/bluemap/core.conf"
+    conf = packs.bluemap_conf(server.data, server.plugins)
     text = conf.read_text(errors="replace") if conf.is_file() else ""
     fixed, changed = re.subn(r"(?m)^(\s*accept-download\s*[:=]\s*)false\b", r"\1true", text)
     if changed:
