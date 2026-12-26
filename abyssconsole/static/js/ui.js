@@ -175,8 +175,15 @@ export function serverBadge(s, changed) {
       changed?.();
     }, 'Icon saved. Players see it after the next restart.');
   } });
-  return h('span', { class: 'badge-wrap' }, h('button', { type: 'button', class: 'badge', title: 'Change server icon', 'aria-label': `Change the icon of ${s.name}`, onclick: () => pick.click() },
+  return h('span', { class: 'badge-wrap' }, h('button', { type: 'button', class: 'icon-box', title: 'Change server icon', 'aria-label': `Change the icon of ${s.name}`, onclick: () => pick.click() },
     s.icon ? h('img', { src: `/api/servers/${s.name}/icon?v=${s.icon}`, alt: '' }) : loaderGlyph(s.kind)), pick);
+}
+
+// Choices kept in this browser only.
+export const pref = (key, fallback) => { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } };
+export function setPref(key, value) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* private window */ }
+  window.applyLook();
 }
 
 // True while text inside el is selected. Redrawing it then would drop the selection.

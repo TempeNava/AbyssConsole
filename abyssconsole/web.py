@@ -86,6 +86,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(401, "Please log in.")
             if url.path == "/api/logout" and method == "POST":
                 return self.send_json({"ok": True}, cookie="mcp=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict")
+            if url.path == "/api/logout-others" and method == "POST":
+                config.save(secret="")  # every signed session stops working, so this device gets a new one
+                return self.send_json({"ok": True}, cookie=f"mcp={make_token()}; Max-Age={SESSION_DAYS * 86400}; Path=/; HttpOnly; SameSite=Strict")
             if url.path == "/api/password" and method == "POST":
                 return self.password()
             if url.path == "/api/upload" and method == "POST":

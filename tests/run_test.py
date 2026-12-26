@@ -101,6 +101,8 @@ try:
     ok(pw("nope", "new password 1") == 403 and pw("correct horse", "short") == 400 and pw("correct horse", "new password 1") == 200, "password change checks the old one and the length")
     ok(call("/api/session")[1]["auth"] is True and call("/api/session", opener=other)[1]["auth"] is False, "other devices are logged out, this one stays")
     ok(pw("new password 1", "correct horse") == 200, "password changed back")
+    ok(call("/api/login", {"password": "correct horse"}, opener=other)[0] == 200 and call("/api/logout-others", {})[0] == 200
+       and call("/api/session")[1]["auth"] is True and call("/api/session", opener=other)[1]["auth"] is False, "log out other devices keeps this one")
     s, lst = call("/api/servers"); ok(s == 200 and lst[0]["name"] == "old" and lst[0]["address"] == "100.1.2.3:25565", "server listed with join address")
     call("/api/servers/old/start", {}); s, o = call("/api/servers/old")
     ok(o["state"] == "active" and o["online"]["names"] == ["Alice", "Bob"] and o["tps"] == 20.0 and o["usage"]["memory"] == "2.1GiB", "overview: state, players, tps, memory")

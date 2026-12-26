@@ -1,6 +1,6 @@
 // Start-up, the left rail and routing between views.
 import { get } from './api.js';
-import { h, clear, lamp } from './ui.js';
+import { h, clear, lamp, pref } from './ui.js';
 import { mountJobs } from './components/jobs.js';
 import * as login from './views/login.js';
 import * as dashboard from './views/dashboard.js';
@@ -23,6 +23,9 @@ async function start() {
   jobs = mountJobs(() => { ctx.refreshServers(); window.dispatchEvent(new Event('jobs-finished')); });
   ctx.jobs = jobs;
   await ctx.refreshServers();
+  // "Open on start": only when the panel is opened without a page in the address
+  const first = pref('startServer');
+  if (!location.hash && ctx.servers.some((s) => s.name === first)) location.hash = `#/server/${first}`;
   route();
 }
 
@@ -75,7 +78,7 @@ function route() {
   else if (view === 'new') dispose = create.mount(holder, ctx, a);
   else if (view === 'files') dispose = files.mount(holder, ctx, decodeURIComponent(a || ''));
   else if (view === 'discord') dispose = discord.mount(holder, ctx);
-  else if (view === 'settings') dispose = settings.mount(holder, ctx);
+  else if (view === 'settings') dispose = settings.mount(holder, ctx, a);
   else dispose = dashboard.mount(holder, ctx);
   drawRail();
   window.scrollTo(0, 0);

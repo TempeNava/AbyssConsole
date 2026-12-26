@@ -1,7 +1,7 @@
 // Live CPU and memory: three numbers and a graph over the last minutes or hours.
 import { get } from '../api.js';
 import { follow } from '../components/charts.js';
-import { h, clear, segmented, hm, clock as time, date } from '../ui.js';
+import { h, clear, segmented, hm, clock as time, date, pref } from '../ui.js';
 
 const RANGES = [[60, '1m'], [300, '5m'], [1800, '30m'], [3600, '1h'], [14400, '4h']];
 const svg = (tag, attrs, ...kids) => {
@@ -14,7 +14,7 @@ const clock = (t) => time(t, true);
 
 export function mount(el, data) {
   const name = data.name;
-  let points = [], range = 300, memory = 0, alive = true, timer;
+  let points = [], range = +pref('range', 300), memory = 0, alive = true, timer;
   const tile = (label) => {
     const value = h('b', null, '-'), bar = h('i'), note = h('span', { class: 'dim small' });
     return { value, bar, note, el: h('div', { class: 'section tile' }, h('span', { class: 'dim' }, label), value, h('div', { class: 'bar' }, bar), note) };

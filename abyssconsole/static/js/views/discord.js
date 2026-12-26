@@ -7,7 +7,8 @@ const REFRESH = [[60, 'Every minute'], [120, 'Every 2 minutes'], [300, 'Every 5 
 
 export function mount(el, ctx) {
   const root = h('div');
-  el.append(h('div', { class: 'head' }, h('h1', null, 'Discord')), root);
+  const saveBar = h('div');
+  el.append(h('div', { class: 'head' }, h('h1', null, 'Discord'), saveBar), root);
   let alive = true;
 
   const toggle = (label, checked, hint) => { const input = h('input', { type: 'checkbox', checked }); return { input, el: h('label', { class: 'check' }, input, h('span', null, label, hint && h('span', { class: 'hint', style: 'display:block' }, hint))) }; };
@@ -35,7 +36,8 @@ export function mount(el, ctx) {
     const save = () => attempt(() => post('/api/discord/settings', {
       show: Object.fromEntries(Object.entries(shown).map(([k, i]) => [k, i.checked])), refresh_seconds: +refresh.value, crash_ping: ping.value, map_url: map.value,
       feed: feed.input.checked, feed_webhook: feedHook.value, recap: { weekly: weekly.input.checked, daily: daily.input.checked, weekly_day: +day.value, hour: +hour.value } }), 'Saved. The watcher applies it within seconds.');
-    return h('div', { class: 'columns' },
+    clear(saveBar).append(h('button', { class: 'btn primary', onclick: save }, 'Save settings'));
+    return h('div', { class: 'cards pack' },
       h('div', { class: 'section' }, h('h2', null, 'What the status card shows'), grid),
       h('div', { class: 'section stack' }, h('h2', null, 'Card updates'),
         h('label', { class: 'field' }, h('span', null, 'Refresh the numbers'), refresh, h('span', { class: 'hint' }, 'Each refresh sends commands to the server, which it writes in its log. Longer is quieter.')),
@@ -49,14 +51,14 @@ export function mount(el, ctx) {
       h('div', { class: 'section' }, h('h2', null, 'Try it now'),
         h('div', { class: 'row' }, h('span', null, 'Server'), server,
           h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/test', { server: server.value }), 'Test message sent') }, 'Send test message')),
-        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/recap', { server: server.value, days: +span.value }), 'Recap posted') }, 'Post a recap for the'), span)),
-      h('div', { class: 'wide row end' }, h('button', { class: 'btn primary', onclick: save }, 'Save settings')));
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => attempt(() => post('/api/discord/recap', { server: server.value, days: +span.value }), 'Recap posted') }, 'Post a recap for the'), span)));
   }
 
   async function load() {
     const d = await get('/api/discord').catch(() => null);
     if (!alive || !d) return;
     const ready = d.connected && d.installed && !d.outdated;
+    clear(saveBar);
     clear(root).append(
       h('div', { class: 'section' },
         h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: `lamp ${ready ? 'active' : ''}` }),

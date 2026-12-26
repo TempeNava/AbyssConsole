@@ -1,6 +1,6 @@
 // One server: the header with power buttons, the tab bar and the active tab.
 import { get, post } from '../api.js';
-import { h, clear, attempt, confirmBox, toast, copyText, icon, loaderName, serverBadge, STATE_TEXT } from '../ui.js';
+import { h, clear, attempt, confirmBox, toast, copyText, icon, loaderName, serverBadge, pref, STATE_TEXT } from '../ui.js';
 import * as performance_ from '../tabs/performance.js';
 import * as scheduler from '../tabs/scheduler.js';
 import * as overview from '../tabs/overview.js';
@@ -38,6 +38,7 @@ const GROUPS = [['Server', ['overview', 'performance', 'console']], ['Players', 
 
 // Start, stop or restart, with the questions that go with it. False when nothing was sent.
 export async function powerServer(name, action) {
+  if (action === 'restart' && pref('confirmRestart') && !await confirmBox(`Restart ${name}?`, 'Players are disconnected for a few minutes.', 'Restart')) return false;
   if (action === 'stop' && !await confirmBox(`Stop ${name}?`, 'The world is saved first. Players are disconnected.', 'Stop server', true)) return false;
   try { await post(`/api/servers/${name}/${action}`); }
   catch (e) {

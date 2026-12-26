@@ -36,7 +36,7 @@ export function mountPublic(box) {
       s.can_restart && press(s, 'restart', 'Restart', 'Only works while nobody is playing.'),
       s.can_stop && press(s, 'stop', 'Stop', 'The server goes offline.')].filter(Boolean);
     clear(parts.body).append(
-      h('div', { class: 'pub-head' }, s.kind && h('div', { class: 'badge' }, s.icon ? h('img', { src: s.icon, alt: '' }) : loaderGlyph(s.kind)),
+      h('div', { class: 'pub-head' }, s.kind && h('div', { class: 'icon-box' }, s.icon ? h('img', { src: s.icon, alt: '' }) : loaderGlyph(s.kind)),
         h('div', { class: 'grow' }, h('h2', null, s.name, s.state && h('span', { class: `pill ${s.state}` }, STATE_TEXT[s.state] || s.state)),
           h('div', { class: 'dim' }, [s.kind && loaderName(s.kind), s.version, s.perf?.uptime != null && `up ${duration(s.perf.uptime)}`,
             s.perf?.tps != null && `${s.perf.tps.toFixed(1)} TPS`].filter(Boolean).join(' · ')))),

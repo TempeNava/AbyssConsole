@@ -26,7 +26,7 @@ export function mount(el, data, ctx) {
     const q = filter.value.toLowerCase(), shown = mods.filter((m) => m.name.toLowerCase().includes(q) && (show === 'all' || m.enabled === (show === 'on')));
     count.textContent = `${shown.length} of ${mods.length} mods, ${mods.filter((m) => !m.enabled).length} switched off`;
     clear(list).append(shown.length ? h('div', { class: 'modgrid' }, shown.map((m) => h('div', { class: `section mod${m.enabled ? '' : ' off'}` },
-      h('div', { class: 'badge' }, logos[m.file] ? h('img', { src: logos[m.file], alt: '' }) : icon('mods')),
+      h('div', { class: 'icon-box' }, logos[m.file] ? h('img', { src: logos[m.file], alt: '' }) : icon('mods')),
       h('div', { class: 'grow' }, h('b', null, m.name), m.file !== m.name && h('div', { class: 'dim small mono' }, m.file), h('div', { class: 'dim small' }, bytes(m.size))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.enabled, 'aria-label': `${m.name} enabled`, onchange: async (e) => {
         e.target.disabled = true; await attempt(() => post(`/api/servers/${name}/mods`, { action: 'toggle', file: m.file })); load(); } })),
